@@ -16,6 +16,8 @@ struct SettingsView: View {
     @AppStorage("bigFileExtendedScanEnabled") private var bigFileExtended = false
     /// 菜单栏常驻（v3.1 实验开关，默认关）
     @AppStorage("menuBarExtraEnabled") private var menuBarExtra = false
+    /// 启动器样式（v3.5.0）：true=Portal 无箭头启动器（默认），false=经典符号链接
+    @AppStorage(PortalStub.enabledDefaultsKey) private var portalStyle = true
     /// 备份盘选择（"" = 与应用同盘，默认；否则为卷 UUID）
     @State private var backupVolume: String =
         BackupLocations.alternateVolumeUUID ?? ""
@@ -237,6 +239,19 @@ struct SettingsView: View {
                   l10n("应用自带更新器会把软链接换回真目录；开启后启动/插盘时自动检测并重迁（App Store 应用需手动）"),
                   isOn: $autoRemigrate) { on in
             AuditLog.append("自动重迁开关：\(on ? "开" : "关")")
+        }
+        rowDivider
+        row(l10n("启动器样式"),
+            l10n("迁移后在「应用程序」留下的入口：智能启动器带原图标、无小箭头，双击即启动外置盘应用；经典符号链接兼容旧习惯")) {
+            Picker("", selection: $portalStyle) {
+                Text(l10n("智能启动器（推荐）")).tag(true)
+                Text(l10n("经典符号链接")).tag(false)
+            }
+            .pickerStyle(.menu)
+            .frame(width: 180)
+            .onChange(of: portalStyle) { _, new in
+                AuditLog.append("启动器样式：\(new ? "智能启动器" : "经典符号链接")")
+            }
         }
         rowDivider
         switchRow(l10n("扩展扫描桌面/文稿/下载"),

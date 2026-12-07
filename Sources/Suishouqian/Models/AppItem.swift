@@ -14,6 +14,8 @@ struct AppItem: Identifiable {
     let size: Int64
     let isSymlink: Bool
     let symlinkTarget: String?
+    /// v3.5.0：该位置是随手迁的 Portal 无箭头启动器（非软链接）
+    var isPortal: Bool = false
     var icon: NSImage?
     var status: AppStatus = .normal
     /// 更新方式（扫描时探测）：决定"搬到外置盘后更新会不会把迁移顶掉"
@@ -39,7 +41,9 @@ struct AppItem: Identifiable {
     }
     
     var isOnExternal: Bool {
-        return isSymlink && (symlinkTarget?.hasPrefix("/Volumes/") ?? false)
+        let targetOnExternal = symlinkTarget?.hasPrefix("/Volumes/") ?? false
+        // Portal 启动器与软链接同权：目标在外置盘即视为已迁移
+        return (isSymlink || isPortal) && targetOnExternal
     }
     
     var sizeFormatted: String {

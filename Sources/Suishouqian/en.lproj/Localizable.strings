@@ -928,3 +928,10 @@
 "随手迁 Pro" = "Suishouqian Pro";
 "随手迁是 MIT 开源的本地工具：许可证离线验签，不收集数据。Pro 收入用于持续维护与后续功能。" = "Suishouqian is an MIT-licensed local tool: licenses are verified offline and no data is collected. Pro revenue funds ongoing maintenance and future features.";
 "支付宝转账（xios.uk），人工发货；不是订阅，不会重复扣费。" = "Alipay transfer via xios.uk, delivered manually. Not a subscription—no recurring charges.";
+
+/* v3.5.0 Portal launcher */
+"升级为无箭头启动器" = "Upgrade to arrow-free launcher";
+"启动器样式" = "Launcher style";
+"迁移后在「应用程序」留下的入口：智能启动器带原图标、无小箭头，双击即启动外置盘应用；经典符号链接兼容旧习惯" = "The entry left in Applications after migration: the smart launcher keeps the original icon with no arrow and opens the external copy on launch; classic symlinks keep the old behavior";
+"智能启动器（推荐）" = "Smart launcher (recommended)";
+"经典符号链接" = "Classic symlink";

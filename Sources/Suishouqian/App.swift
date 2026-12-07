@@ -432,6 +432,7 @@ class AppState: ObservableObject {
             "notificationsEnabled": true,
             "backupRetentionDays": 7,
             "bigFileExtendedScanEnabled": false,
+            "portalStubEnabled": true,
         ])
         startSpaceGuard()
         startEjectGuard()

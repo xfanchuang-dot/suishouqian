@@ -195,8 +195,19 @@ class HealthChecker: @unchecked Sendable {
         for item in contents where item.hasSuffix(".app") {
             let linkPath = "/Applications/\(item)"
             guard let attrs = try? fileManager.attributesOfItem(atPath: linkPath),
-                  let type = attrs[.type] as? FileAttributeType,
-                  type == .typeSymbolicLink,
+                  let type = attrs[.type] as? FileAttributeType else { continue }
+
+            // v3.5.0：Portal 无箭头启动器与软链接同权纳入体检
+            if type == .typeDirectory,
+               let portalTarget = PortalStub.portalTarget(atPath: linkPath),
+               portalTarget.hasPrefix("/Volumes/") {
+                results.append(LinkHealth(
+                    appName: item, linkPath: linkPath,
+                    target: portalTarget, state: classify(target: portalTarget)))
+                continue
+            }
+
+            guard type == .typeSymbolicLink,
                   let target = try? fileManager.destinationOfSymbolicLink(atPath: linkPath),
                   target.hasPrefix("/Volumes/") else { continue }
 
@@ -335,9 +346,13 @@ class HealthChecker: @unchecked Sendable {
         for e in entries {
             // 只删软链接：误删真目录是灾难（高-1 的教训）
             var isDir: ObjCBool = false
-            if fileManager.fileExists(atPath: e.linkPath, isDirectory: &isDir),
-               (try? fileManager.destinationOfSymbolicLink(atPath: e.linkPath)) != nil {
-                try? fileManager.removeItem(atPath: e.linkPath)
+            if fileManager.fileExists(atPath: e.linkPath, isDirectory: &isDir) {
+                if (try? fileManager.destinationOfSymbolicLink(atPath: e.linkPath)) != nil {
+                    try? fileManager.removeItem(atPath: e.linkPath)
+                } else if PortalStub.isPortal(atPath: e.linkPath) {
+                    // v3.5.0：stub 也只删我们的启动器（isPortal 校验防误删真应用）
+                    try? fileManager.removeItem(atPath: e.linkPath)
+                }
             }
             MigrationManifest.shared.remove(appName: e.appName)
             cleaned.append(e.appName)
@@ -346,6 +361,16 @@ class HealthChecker: @unchecked Sendable {
             AuditLog.append("失联卷恢复：清理 \(cleaned.count) 条死链（卷 \(upper.prefix(8))…）")
         }
         return cleaned.sorted()
+    }
+
+    /// 重路由入口：链接位是 Portal 启动器就原地改写目标（bundle 保留原图标），
+    /// 否则原子替换软链接。失败时两种形态的旧入口都原样保留。
+    private func rerouteEntry(at entryPath: String, to candidate: String) throws {
+        if PortalStub.isPortal(atPath: entryPath) {
+            try PortalStub.rewriteTarget(atPath: entryPath, newTarget: candidate)
+        } else {
+            try AppMigrator.swapSymlink(at: entryPath, to: candidate)
+        }
     }
 
     /// 修复断链：在所有已挂载卷的 Applications / Suishouqian_Apps（旧版目录）
@@ -369,8 +394,9 @@ class HealthChecker: @unchecked Sendable {
                 let candidate = "\(volPath)/\(sub)/\(link.appName)"
                 guard fileManager.fileExists(atPath: candidate) else { continue }
                 do {
-                    // 高-2（2026-10-04 审计）：原子替换，失败时旧链接原样保留
-                    try AppMigrator.swapSymlink(at: link.linkPath, to: candidate)
+                    // 高-2（2026-10-04 审计）：原子替换，失败时旧链接原样保留。
+                    // v3.5.0：入口位是 Portal 启动器时改写 stub 的目标，不动 bundle 本体
+                    try rerouteEntry(at: link.linkPath, to: candidate)
                     // v2.2: 修复后同步台账（新卷/新位置），后续断链可自愈
                     if let uuid = MigrationManifest.volumeUUID(atPath: volPath) {
                         MigrationManifest.shared.record(
@@ -494,7 +520,8 @@ class HealthChecker: @unchecked Sendable {
             do {
                 // 高-2（2026-10-04 审计）：原子替换。旧写法先删后建，建链失败时
                 // 条目彻底消失（比断链更糟）；swapSymlink 失败时旧链接原样保留。
-                try AppMigrator.swapSymlink(at: link.linkPath, to: candidate)
+                // v3.5.0：Portal 启动器走 rewriteTarget 原地改目标，同样不留空位。
+                try rerouteEntry(at: link.linkPath, to: candidate)
                 if let uuid = MigrationManifest.volumeUUID(atPath: mount) {
                     MigrationManifest.shared.record(
                         appName: link.appName, linkPath: link.linkPath,

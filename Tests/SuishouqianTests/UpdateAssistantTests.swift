@@ -12,6 +12,8 @@ final class SkipBackupMigrationTests: XCTestCase {
     private let fm = FileManager.default
 
     override func setUpWithError() throws {
+        // 既有测试锚定软链接语义；Portal 行为由 PortalStubTests 专门覆盖
+        UserDefaults.standard.set(false, forKey: PortalStub.enabledDefaultsKey)
         root = fm.temporaryDirectory
             .appendingPathComponent("skip-backup-\(UUID().uuidString)", isDirectory: true)
         drive = root.appendingPathComponent("Drive", isDirectory: true)
@@ -147,6 +149,8 @@ final class UpdateSessionStoreTests: XCTestCase {
     private var suiteName: String!
 
     override func setUpWithError() throws {
+        // 既有测试锚定软链接语义；Portal 行为由 PortalStubTests 专门覆盖
+        UserDefaults.standard.set(false, forKey: PortalStub.enabledDefaultsKey)
         suiteName = "updatesession-tests-\(UUID().uuidString)"
         UpdateSessionStore.defaultsOverride = UserDefaults(suiteName: suiteName)
     }

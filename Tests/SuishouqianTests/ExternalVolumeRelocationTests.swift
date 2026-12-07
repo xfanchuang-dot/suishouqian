@@ -13,6 +13,8 @@ final class ExternalVolumeRelocationTests: XCTestCase {
     private var sandbox: URL!
 
     override func setUpWithError() throws {
+        // 既有测试锚定软链接语义；Portal 行为由 PortalStubTests 专门覆盖
+        UserDefaults.standard.set(false, forKey: PortalStub.enabledDefaultsKey)
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("reloc-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)

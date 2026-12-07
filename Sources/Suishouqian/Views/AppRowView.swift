@@ -157,6 +157,25 @@ struct AppRowView: View {
         }
         .padding(.vertical, 4)
         .opacity(statusOpacity)
+        // v3.5.0：存量升级入口——把经典软链接原子换成无箭头 Portal 启动器
+        .contextMenu {
+            if app.status == .migrated && app.isSymlink && !app.isPortal {
+                Button(l10n("升级为无箭头启动器")) { upgradeToPortal() }
+            }
+        }
+    }
+
+    /// 存量升级：先建 stub 到临时名，rename 换入；失败保留原软链接（升级方内部保证）
+    private func upgradeToPortal() {
+        guard let target = app.symlinkTarget else { return }
+        do {
+            try PortalStub.upgradeFromSymlink(
+                linkPath: app.path, targetPath: target, appName: app.bundleName)
+            Task { await appState.scanApps() }
+        } catch {
+            AuditLog.append("升级启动器失败 \(app.bundleName)：\(error.localizedDescription)")
+            Task { await appState.scanApps() }
+        }
     }
 
     var statusBadge: some View {

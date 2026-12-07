@@ -1,5 +1,42 @@
 # 更新日志
 
+## 3.5.0 — 2026-12-07
+
+### 新功能：Portal 无箭头启动器（对标 AppPorts 的 Stub Portal）
+
+迁移应用后，在「应用程序」留下的不再是一个带小箭头的裸符号链接，而是一个
+**带原图标的轻量启动器 App**（Portal stub）：Finder / 启动台显示原图标、无小箭头；
+双击启动外置盘真身；拔盘后启动会弹 osascript 提醒「请连接硬盘」（文案提到随手迁）。
+
+- **新服务 `PortalStub`**：stub 是标准 app bundle（`Contents/{Info.plist, MacOS/launch, Resources/图标}`）。
+  Info.plist 带 `CFBundleName/DisplayName/Executable/PackageType/IconFile`、按源路径稳定哈希生成的
+  bundleID（`uk.xios.suishouqian.portal.<hash>`），以及自定义键 `SuishouqianPortal=true`、
+  `SuishouqianPortalTarget=<真身绝对路径>`、`SuishouqianPortalVersion=1`。启动脚本为 bash：
+  目标在则 `open`，不在则 `display alert`。图标优先拷真身 `CFBundleIconFile`（.icns/.png），
+  兜底 NSWorkspace 渲染 PNG，再失败允许无图标。创建后 `lsregister -f` 注册 LaunchServices，
+  可选 ad-hoc codesign（失败不致命）
+- **迁移收尾接入（默认开启）**：4 处建链调用点（迁移收敛重建、skipBackup 建链、常规建链、
+  回迁失败兜底重建）统一走 `createEntryLink`——先试 Portal，失败自动回退经典软链接；
+  回退前就地清理 stub 半成品。stub 创建失败视同建链失败，原有「搬回原件/复制回源」回滚
+  语义**一字未动**；回退路径里的半成品 stub 由带 isPortal 校验的 remove 清理，
+  任何情况下不会误删真应用或外置盘真身
+- **安全链全面兼容**：
+  - 扫描：识别 stub → `status = .migrated`，`symlinkTarget` 填启动器目标，AppItem 新增
+    `isPortal`；`isOnExternal` 对 stub 与软链接同权
+  - 回迁：`restoreInternal` 接受 stub（此前硬性要求软链接）；复制/校验失败按原形态重建入口
+  - 体检：`checkLinks` 把 stub 纳入（online/broken/offline 分类复用）；断链修复与卷改名
+    自愈对 stub 走 `rewriteTarget` 原地改写 Info.plist + 脚本目标（bundle 与图标保留）；
+    失联卷清理对 stub 仅删我们标记过的启动器
+  - 台账：迁移收敛（recoverCommittedSwitch）认 stub 指向已校验副本即收敛补清标记，
+    「标记 ⟺ 我方副本在目标盘」不变量不变；卷改名自愈链路（Manifest 按 UUID 定位）对
+    stub 同样生效
+- **存量升级**：已迁移（软链接形态）的应用行右键菜单新增「升级为无箭头启动器」——
+  先建 stub 到临时名再 rename 换入，任何失败恢复原软链接，不留空位
+- **设置**：「通用」页新增「启动器样式：智能启动器（推荐）/ 经典符号链接」
+  （UserDefaults 键 `portalStubEnabled`，默认智能启动器）
+- 本地化：新增 5 个 key（中英双语）；新增 `PortalStubTests` 9 个测试（创建/识别/改写/
+  移除/拒绝删真应用/升级原子性/升级失败保底/AppItem 语义/哈希稳定）
+
 ## 3.4.0 — 2026-11-14
 
 ### 新功能：Pro 闭环（版本化备份 / 智能建议 / 试用 / 许可证管理）

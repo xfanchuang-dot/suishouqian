@@ -64,6 +64,28 @@ class AppMigrator: @unchecked Sendable {
 
     // MARK: - 盘间迁移（v3.0 能力一：多盘）
 
+    /// 迁移收尾建入口（v3.5.0）：设置开启时先试 Portal 无箭头启动器，
+    /// 失败自动回退经典软链接；软链接也失败才向上抛错——调用方的
+    /// 「建链失败→回滚原件」语义完全不变。stub 半成品在回退前就地清理，
+    /// 绝不允许出现「源没了、stub 也没了」之外的中间态。
+    private func createEntryLink(at sourcePath: String, to targetPath: String,
+                                 appName: String) throws {
+        if PortalStub.isEnabled {
+            do {
+                try PortalStub.create(sourcePath: sourcePath, targetPath: targetPath,
+                                      appName: appName)
+                return
+            } catch {
+                // sourcePath 在迁移链里此刻已被腾空，上面只可能有本次创建的 stub 残骸；
+                // remove() 自带 isPortal 校验，双重保险
+                try? PortalStub.remove(atPath: sourcePath)
+                AuditLog.append("Portal 启动器创建失败（\(error.localizedDescription)），回退经典软链接 \(appName)")
+            }
+        }
+        try fileManager.createSymbolicLink(atPath: sourcePath,
+                                           withDestinationPath: targetPath)
+    }
+
     /// 原子替换符号链接：新链接先建在同目录临时名，再用 rename(2) 原子盖掉旧链接。
     /// rename 的原子性保证不存在"链接指向半截/悬空"的中间态——盘间迁移的安全关键步。
     /// 目标位若不是链接而是真目录，rename 会失败并抛错（调用方不删真目录）。
@@ -164,6 +186,10 @@ class AppMigrator: @unchecked Sendable {
         let source = (sourcePath as NSString).standardizingPath
         let target = (targetPath as NSString).standardizingPath
         if source == target { return false }
+        // v3.5.0：源位是 Portal 启动器且指向该目标时，目标就是正在使用的唯一副本，绝不能删
+        // （stub 是真目录，不加这条会被当成"独立原件"而放行删除——红线）
+        if let stubTarget = PortalStub.portalTarget(atPath: sourcePath),
+           Self.pathsIdentifySameItem(stubTarget, target) { return false }
         guard let attrs = try? fileManager.attributesOfItem(atPath: sourcePath),
               let type = attrs[.type] as? FileAttributeType,
               type == .typeDirectory else {
@@ -236,6 +262,12 @@ class AppMigrator: @unchecked Sendable {
         let linkPointsAtTarget = linkDest.map {
             Self.pathsIdentifySameItem($0, targetPath)
         } ?? false
+        // v3.5.0：源位是 Portal 启动器（非软链接）同样视为「入口已指向校验副本」，
+        // 收敛补清标记即可，绝不重拷（stub 在位时目标副本已生效）
+        let stubTarget = PortalStub.portalTarget(atPath: sourcePath)
+        let stubPointsAtTarget = stubTarget.map {
+            Self.pathsIdentifySameItem($0, targetPath)
+        } ?? false
 
         func commit(note: String) -> MigrationResult {
             recordBundleManifestIfLinked(
@@ -247,13 +279,12 @@ class AppMigrator: @unchecked Sendable {
         }
 
         if createLink {
-            if linkPointsAtTarget {
+            if linkPointsAtTarget || stubPointsAtTarget {
                 return commit(note: l10n("迁移收敛 %@：链接已指向已校验副本，补清迁移标记（未删除目标）", appName))
             }
             if sourceMissing {
                 do {
-                    try fileManager.createSymbolicLink(atPath: sourcePath,
-                                                       withDestinationPath: targetPath)
+                    try createEntryLink(at: sourcePath, to: targetPath, appName: appName)
                 } catch {
                     AuditLog.append("迁移收敛失败 \(appName)：源已不在，目标副本保留在 \(targetPath)，"
                         + l10n("重建链接失败：%@", error.localizedDescription))
@@ -274,7 +305,7 @@ class AppMigrator: @unchecked Sendable {
         if sourceMissing {
             return commit(note: l10n("迁移收敛 %@：纯搬迁已完成，补清迁移标记", appName))
         }
-        if linkPointsAtTarget {
+        if linkPointsAtTarget || stubPointsAtTarget {
             do {
                 try fileManager.removeItem(atPath: sourcePath)
             } catch {
@@ -741,8 +772,7 @@ class AppMigrator: @unchecked Sendable {
             try? fileManager.removeItem(atPath: sourcePath)
             if createLink {
                 do {
-                    try fileManager.createSymbolicLink(atPath: sourcePath,
-                                                       withDestinationPath: targetPath)
+                    try createEntryLink(at: sourcePath, to: targetPath, appName: appName)
                 } catch {
                     let restored = await copyWithDitto(from: targetPath, to: sourcePath) { _ in }
                     if restored {
@@ -790,8 +820,7 @@ class AppMigrator: @unchecked Sendable {
             }
             if createLink {
                 do {
-                    try fileManager.createSymbolicLink(atPath: sourcePath,
-                                                       withDestinationPath: targetPath)
+                    try createEntryLink(at: sourcePath, to: targetPath, appName: appName)
                 } catch {
                     let movedBack = await moveItem(from: backupPath, to: sourcePath)
                     if movedBack {
@@ -873,10 +902,13 @@ class AppMigrator: @unchecked Sendable {
         // v2.2: 回迁前拍 APFS 本地快照（整机级最后保险；阻塞进程必须走 OffPool）
         await OffPool.run { _ = SystemSnapshot.createThrottled() }
 
-        // 高-1（2026-10-04 审计）：执行前一刻重验链接位仍是软链接。
-        // 扫描显示"已迁移"之后、用户点"回迁"之前，应用自动更新可能已把软链接
+        // 高-1（2026-10-04 审计）：执行前一刻重验链接位。允许两类入口——软链接，
+        // 或 v3.5.0 的 Portal 无箭头启动器（stub 指向外置盘真身）。
+        // 扫描显示"已迁移"之后、用户点"回迁"之前，应用自动更新可能已把链接位
         // 替换成真目录（"迁移被悄悄撤销"场景）——此时删掉的是用户更新后的真应用。
-        guard (try? fileManager.destinationOfSymbolicLink(atPath: sourcePath)) != nil else {
+        let wasPortal = PortalStub.isPortal(atPath: sourcePath)
+        guard wasPortal
+                || (try? fileManager.destinationOfSymbolicLink(atPath: sourcePath)) != nil else {
             AuditLog.append("拒绝回迁 \(appName)：\(sourcePath) 已不是软链接（可能已被应用更新替换为真目录），请重新扫描")
             return MigrationResult(success: false,
                 error: l10n("该位置已不是软链接（可能已被应用更新替换为真目录），请重新扫描后再操作"),
@@ -901,10 +933,11 @@ class AppMigrator: @unchecked Sendable {
         }
         guard copyOk else {
             // 复制失败也要保证应用仍有入口：先腾空链接位（半截副本已由
-            // copyWithDitto 清掉，这里再兜一次），再重建软链接
+            // copyWithDitto 清掉，这里再兜一次），再按原形态重建入口
             try? fileManager.removeItem(atPath: sourcePath)
-            try? fileManager.createSymbolicLink(atPath: sourcePath, withDestinationPath: externalPath)
-            AuditLog.append("回迁失败 \(appName)：复制未完成，已恢复软链接（外置副本保留）")
+            recreateEntry(sourcePath: sourcePath, externalPath: externalPath,
+                          appName: appName, wasPortal: wasPortal,
+                          note: "回迁失败 \(appName)：复制未完成，已恢复入口（外置副本保留）")
             return MigrationResult(success: false, error: l10n("回迁复制失败"), spaceSaved: 0)
         }
         
@@ -922,15 +955,34 @@ class AppMigrator: @unchecked Sendable {
             MigrationManifest.shared.remove(appName: appName)
             AuditLog.append("回迁成功 \(appName)：已恢复到内置盘并清理外置副本")
         } else {
-            // P0: 校验失败也要恢复软链接，否则应用失去启动入口（半完成状态）
+            // P0: 校验失败也要恢复入口，否则应用失去启动入口（半完成状态）
             try? fileManager.removeItem(atPath: sourcePath)
-            try? fileManager.createSymbolicLink(atPath: sourcePath, withDestinationPath: externalPath)
-            AuditLog.append("回迁校验失败 \(appName)：已恢复软链接，外置副本保留")
+            recreateEntry(sourcePath: sourcePath, externalPath: externalPath,
+                          appName: appName, wasPortal: wasPortal,
+                          note: "回迁校验失败 \(appName)：已恢复入口，外置副本保留")
         }
 
         progress(1.0, l10n("完成"))
         return MigrationResult(success: verified, error: verified ? nil : l10n("校验失败"),
                                spaceSaved: -app.size)
+    }
+
+    /// 回迁失败兜底：按原形态重建入口（stub 原样重建，否则软链接）。
+    /// 重建失败只记日志——此时外置真身仍在，应用仍可从外置盘访问。
+    private func recreateEntry(sourcePath: String, externalPath: String,
+                               appName: String, wasPortal: Bool, note: String) {
+        if wasPortal, PortalStub.isEnabled {
+            do {
+                try PortalStub.create(sourcePath: sourcePath, targetPath: externalPath,
+                                      appName: appName)
+                AuditLog.append(note)
+                return
+            } catch {
+                try? PortalStub.remove(atPath: sourcePath)
+            }
+        }
+        try? fileManager.createSymbolicLink(atPath: sourcePath, withDestinationPath: externalPath)
+        AuditLog.append(note)
     }
 
     /// 把「一直住在外置盘」的应用搬回内置盘（无链接语义：复制→校验→删外置副本）

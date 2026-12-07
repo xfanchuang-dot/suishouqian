@@ -11,6 +11,8 @@ final class MigrationSafetyReviewTests: XCTestCase {
     private let fm = FileManager.default
 
     override func setUpWithError() throws {
+        // 既有测试锚定软链接语义；Portal 行为由 PortalStubTests 专门覆盖
+        UserDefaults.standard.set(false, forKey: PortalStub.enabledDefaultsKey)
         root = fm.temporaryDirectory
             .appendingPathComponent("safety-review-\(UUID().uuidString)", isDirectory: true)
         drive = root.appendingPathComponent("Drive", isDirectory: true)

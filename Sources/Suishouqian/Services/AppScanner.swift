@@ -105,10 +105,18 @@ class AppScanner: @unchecked Sendable {
         }
         
         let (isSymlink, target) = checkSymlink(path)
+        // v3.5.0：识别 Portal 无箭头启动器——symlinkTarget 填启动器指向的真身，
+        // isPortal 置位；迁移态判定复用 isOnExternal，回迁/自愈链路对 stub 同样生效
+        var isPortal = false
+        var effectiveTarget = target
+        if !isSymlink, let portalTarget = PortalStub.portalTarget(atPath: path) {
+            isPortal = true
+            effectiveTarget = portalTarget
+        }
         let size = await calculateSize(at: url)
         let icon = NSWorkspace.shared.icon(forFile: path)
         icon.size = NSSize(width: 32, height: 32)
-        
+
         var item = AppItem(
             name: displayName,
             bundleName: bundleName,
@@ -117,7 +125,8 @@ class AppScanner: @unchecked Sendable {
             bundleID: bundleID,
             size: size,
             isSymlink: isSymlink,
-            symlinkTarget: target,
+            symlinkTarget: effectiveTarget,
+            isPortal: isPortal,
             icon: icon
         )
 
