@@ -10,7 +10,7 @@
 
 ![随手迁 · 主界面](docs/screenshots/shot-01.png)
 
-**迁移前自动备份 · 失败自动回滚 · 200+ 自动化测试守护数据安全 · MIT 开源免费**
+**迁移前自动备份 · 失败自动回滚 · 375 个自动化测试守护数据安全 · MIT 开源免费**
 
 ---
 
@@ -20,7 +20,7 @@
 在原位置留一个符号链接——应用以为自己还在老地方，双击照常用。
 
 **核心承诺：数据安全优先。** 迁移前自动备份，任何一步失败都回滚，绝不丢数据。
-200+ 自动化测试覆盖每一条安全红线。
+375 个自动化测试覆盖每一条安全红线。
 
 ## 更多截图
 
@@ -62,7 +62,7 @@
 
 ### 方式一：下载已编译版（推荐）
 
-从 [Releases](https://github.com/xfanchuang-dot/suishouqian/releases/latest) 下载最新 `.dmg`（当前 **v3.3.0**），打开后把随手迁拖进「应用程序」即可。
+从 [Releases](https://github.com/xfanchuang-dot/suishouqian/releases/latest) 下载最新 `.dmg`（当前 **v3.6.0**），打开后把随手迁拖进「应用程序」即可。
 
 > ⚠️ 未签名版本：首次打开时按住 Control 键点击 → 选择"打开"，之后即可正常使用。
 
@@ -108,7 +108,7 @@ infrequently-used large apps to an external drive, leaving a symlink behind —
 apps think they're still home, double-click and they just work.
 
 **Core promise: data safety first.** Automatic backup before every migration,
-rollback on any failure, never lose data. 200+ automated tests guard every
+rollback on any failure, never lose data. 375 automated tests guard every
 safety invariant.
 
 ## Safety Design (Auditable)
@@ -123,7 +123,7 @@ See [CHANGELOG.md](CHANGELOG.md) for every safety fix on record.
 
 ## Install
 
-Download the latest `.dmg` (currently **v3.3.0**) from
+Download the latest `.dmg` (currently **v3.6.0**) from
 [Releases](https://github.com/xfanchuang-dot/suishouqian/releases/latest).
 
 > ⚠️ Unsigned build: on first launch, Control-click → "Open", then it works normally.
