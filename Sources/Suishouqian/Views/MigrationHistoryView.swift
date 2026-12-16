@@ -178,42 +178,10 @@ struct MigrationHistoryView: View {
         .mockCard(padding: 12)
     }
 
-    private func iconFor(_ op: JournalOperation) -> String {
-        switch op {
-        case .migrate: return "arrow.up.right"
-        case .restore: return "arrow.down.left"
-        case .moveBack: return "arrow.down.to.line"
-        case .uninstall: return "trash"
-        case .remigrate: return "arrow.clockwise"
-        case .relocate: return "arrow.left.arrow.right"
-        case .undo: return "arrow.uturn.backward"
-        case .backupRestore: return "clock.arrow.circlepath"
-        }
-    }
+    // 图标/配色/动作文案统一走 JournalPresentation（与任务中心共用一份映射）
+    private func iconFor(_ op: JournalOperation) -> String { JournalPresentation.icon(op) }
 
-    private func colorFor(_ op: JournalOperation) -> Color {
-        switch op {
-        case .migrate: return .blue
-        case .restore: return .green
-        case .moveBack: return .teal
-        case .uninstall: return .red
-        case .remigrate: return .orange
-        case .relocate: return .purple
-        case .undo: return .gray
-        case .backupRestore: return .indigo
-        }
-    }
+    private func colorFor(_ op: JournalOperation) -> Color { JournalPresentation.color(op) }
 
-    private func opText(_ op: JournalOperation) -> String {
-        switch op {
-        case .migrate: return l10n("迁移到外置盘")
-        case .restore: return l10n("回迁到内置盘")
-        case .moveBack: return l10n("搬回内置盘")
-        case .uninstall: return l10n("卸载")
-        case .remigrate: return l10n("重新迁移")
-        case .relocate: return l10n("盘间迁移")
-        case .undo: return l10n("撤销操作")
-        case .backupRestore: return l10n("恢复备份版本")
-        }
-    }
+    private func opText(_ op: JournalOperation) -> String { JournalPresentation.title(op) }
 }

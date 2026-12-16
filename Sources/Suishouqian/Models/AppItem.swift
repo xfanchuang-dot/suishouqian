@@ -45,7 +45,18 @@ struct AppItem: Identifiable {
         // Portal 启动器与软链接同权：目标在外置盘即视为已迁移
         return (isSymlink || isPortal) && targetOnExternal
     }
-    
+
+    /// v3.6 应用页双栏归属：按「应用真身住在哪块盘」分，不看入口形态。
+    /// 已迁移（/Applications 里是链接/启动器）的应用归「外置盘」栏——它占的是外置盘空间，
+    /// 能做的操作（回迁/更新助手/盘间迁移）也与外置盘原住民同类。
+    var pane: AppPane {
+        switch status {
+        case .normal, .systemApp: return .local
+        case .migrated, .externalOnly, .needsSync: return .external
+        case .migrating, .restoring: return isOnExternal ? .external : .local
+        }
+    }
+
     var sizeFormatted: String {
         ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
     }
@@ -73,6 +84,54 @@ struct DriveInfo {
     var usageRatio: Double {
         guard totalSize > 0 else { return 0 }
         return Double(totalSize - freeSize) / Double(totalSize)
+    }
+}
+
+/// 应用页的两栏（v3.6，对标 AppPorts 的「本地应用 ↔ 外部应用库」）
+enum AppPane: Equatable {
+    case local
+    case external
+}
+
+/// 列表排序（纯逻辑，供测试）：点同一列切换升降序，点另一列按该列的默认方向排。
+/// 大小默认降序（最大的在前），名称默认升序。
+struct AppListSort: Equatable {
+    enum Option: String, CaseIterable {
+        case name
+        case size
+    }
+
+    var option: Option = .size
+    var ascending = false
+
+    mutating func select(_ option: Option) {
+        if self.option == option {
+            ascending.toggle()
+        } else {
+            self.option = option
+            ascending = (option == .name)
+        }
+    }
+
+    func sorted(_ apps: [AppItem]) -> [AppItem] {
+        apps.sorted { lhs, rhs in
+            let comparison: ComparisonResult
+            switch option {
+            case .name:
+                comparison = lhs.name.localizedStandardCompare(rhs.name)
+            case .size:
+                if lhs.size == rhs.size {
+                    comparison = .orderedSame
+                } else {
+                    comparison = lhs.size < rhs.size ? .orderedAscending : .orderedDescending
+                }
+            }
+            // 同值时按名称稳定排序，避免重扫后行序抖动
+            if comparison == .orderedSame {
+                return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+            }
+            return ascending ? comparison == .orderedAscending : comparison == .orderedDescending
+        }
     }
 }
 

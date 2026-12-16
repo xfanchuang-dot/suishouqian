@@ -21,6 +21,13 @@ final class DataMigrator: @unchecked Sendable {
         let ownerProcessNames: [String] // pgrep 兜底的属主进程
         let relocation: Relocation
         let note: String?
+        /// 面板分组：app = 应用数据；tool = 工具目录（开发/AI 工具的缓存与模型，v3.6）
+        var group: Group = .app
+
+        enum Group {
+            case app
+            case tool
+        }
 
         enum Relocation {
             /// 应用自带位置设置：给指引，不建链接（零风险优先）
@@ -97,6 +104,73 @@ final class DataMigrator: @unchecked Sendable {
                 guide: l10n("\n                微信 → 设置 → 通用 → 文件存储位置 → 更改，选外置盘上的文件夹，微信会自己把聊天记录搬过去。\n\n                ⚠️ 想清楚再搬：聊天记录是每天要读写的热数据，搬外置盘后每次刷消息都走外置盘；盘没插时微信打不开历史。权衡后觉得值再动手。\n                "),
                 launchAppName: "WeChat"),
               note: l10n("聊天记录是日常热数据，搬前想清楚；沙盒受保护，此处体积可能显示为未知")),
+
+        // ── 工具目录（v3.6，参考开源项目 AppPorts 的目录清单，Apache-2.0）──
+        // 只收「家目录下的点文件夹」里的冷数据：下载缓存、模型权重、浏览器驱动——
+        // 只在装依赖/拉模型时读写，放外置盘不影响日常速度。
+        // 刻意不收：~/Library/Caches/*（清单安全测试的红线：应用热缓存）、
+        // .m2/.gradle/.android/.config/.keras（配置与凭据混在一起，盘离线就失效）、
+        // .local/bin、fnm、conda（可执行文件，离线即坏）。
+        .init(id: "npm-cache", title: l10n("npm 缓存"),
+              homeRelativePath: "~/.npm",
+              ownerBundleID: nil, ownerProcessNames: ["npm"],
+              relocation: .symlink,
+              note: l10n("Node.js 包管理器的下载缓存，只在安装依赖时读写"),
+              group: .tool),
+        .init(id: "cargo-registry", title: l10n("Cargo 依赖缓存"),
+              homeRelativePath: "~/.cargo/registry",
+              ownerBundleID: nil, ownerProcessNames: ["cargo"],
+              relocation: .symlink,
+              note: l10n("Rust 依赖包的源码与压缩包缓存"),
+              group: .tool),
+        .init(id: "go-mod-cache", title: l10n("Go 模块缓存"),
+              homeRelativePath: "~/go/pkg/mod",
+              ownerBundleID: nil, ownerProcessNames: ["go"],
+              relocation: .symlink,
+              note: l10n("Go 依赖模块的下载缓存"),
+              group: .tool),
+        .init(id: "uv-cache", title: l10n("uv 包缓存"),
+              homeRelativePath: "~/.cache/uv",
+              ownerBundleID: nil, ownerProcessNames: ["uv"],
+              relocation: .symlink,
+              note: l10n("uv 包管理器的下载缓存"),
+              group: .tool),
+        .init(id: "bun-cache", title: l10n("Bun 包缓存"),
+              homeRelativePath: "~/.bun/install/cache",
+              ownerBundleID: nil, ownerProcessNames: ["bun"],
+              relocation: .symlink,
+              note: l10n("Bun 的包下载缓存"),
+              group: .tool),
+        .init(id: "modelscope-models", title: l10n("ModelScope 模型"),
+              homeRelativePath: "~/.cache/modelscope",
+              ownerBundleID: nil, ownerProcessNames: [],
+              relocation: .symlink,
+              note: l10n("魔搭下载的模型与数据集"),
+              group: .tool),
+        .init(id: "torch-cache", title: l10n("PyTorch 模型缓存"),
+              homeRelativePath: "~/.cache/torch",
+              ownerBundleID: nil, ownerProcessNames: [],
+              relocation: .symlink,
+              note: l10n("PyTorch 预训练权重缓存"),
+              group: .tool),
+        .init(id: "whisper-models", title: l10n("Whisper 语音模型"),
+              homeRelativePath: "~/.cache/whisper",
+              ownerBundleID: nil, ownerProcessNames: [],
+              relocation: .symlink,
+              note: l10n("Whisper 语音识别模型"),
+              group: .tool),
+        .init(id: "puppeteer-browsers", title: l10n("Puppeteer 浏览器"),
+              homeRelativePath: "~/.cache/puppeteer",
+              ownerBundleID: nil, ownerProcessNames: [],
+              relocation: .symlink,
+              note: l10n("Puppeteer 下载的 Chromium 浏览器"),
+              group: .tool),
+        .init(id: "selenium-drivers", title: l10n("Selenium 浏览器驱动"),
+              homeRelativePath: "~/.cache/selenium",
+              ownerBundleID: nil, ownerProcessNames: [],
+              relocation: .symlink,
+              note: l10n("Selenium 自动下载的浏览器驱动"),
+              group: .tool),
     ]
 
     /// 数据目录在台账/备份目录里的命名前缀（checkBackups 据此跳过审计）
@@ -117,6 +191,7 @@ final class DataMigrator: @unchecked Sendable {
         let ownerRunning: Bool    // 属主应用在运行，暂不可迁移
         let relocation: DataLocation.Relocation
         let note: String?
+        var group: DataLocation.Group = .app
 
         /// 体积为 0 多半是"读不出来"（沙盒容器受 TCC 保护，能看见目录读不了内容），
         /// 显示"体积未知"比误导性的"0 字节"诚实
@@ -163,7 +238,8 @@ final class DataMigrator: @unchecked Sendable {
             sizeBytes: size, isSymlink: isSymlink, linkBroken: linkBroken,
             accessible: accessible,
             managedByUs: managed, ownerRunning: isOwnerRunning(location),
-            relocation: location.relocation, note: location.note)
+            relocation: location.relocation, note: location.note,
+            group: location.group)
     }
 
     // MARK: - 链接迁移 / 回迁（仅 relocation == .symlink 的条目）

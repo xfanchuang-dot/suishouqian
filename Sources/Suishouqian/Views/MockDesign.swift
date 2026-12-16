@@ -30,50 +30,31 @@ enum MockTheme {
     static let statOrange = Color(red: 0.96, green: 0.62, blue: 0.20)
 
     enum Corner {
-        static let page: CGFloat = 18     // 内容大白卡
         static let card: CGFloat = 16     // 页内卡片
         static let iconSquare: CGFloat = 10
         static let bar: CGFloat = 5
     }
 }
 
-// MARK: - 页面大白卡（内容区统一容器）
+// MARK: - 页面容器 / 页内卡片（v3.6 起对标 AppPorts 的「灰画布 + 发丝线面板」）
+//
+// 页面不再整页套一张带阴影的大白卡：内容直接坐在灰画布（Surface.canvas）上，
+// 卡片是纯色面 + r12 连续圆角 + 发丝描边、不叠阴影。品牌紫与用量条渐变不变。
 
 private struct MockPageModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(
-                RoundedRectangle(cornerRadius: MockTheme.Corner.page, style: .continuous)
-                    // 深色模式自适应：浅色白 / 深色深灰（写死 Color.white 深色下瞎眼）
-                    .fill(Color(NSColor.controlBackgroundColor))
-                    .shadow(color: .black.opacity(0.05), radius: 20, y: 8)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: MockTheme.Corner.page, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.04))
-            )
-            .padding(14)
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
     }
 }
-
-// MARK: - 页内白卡
 
 private struct MockCardModifier: ViewModifier {
     var padding: CGFloat = 16
     func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .background(
-                RoundedRectangle(cornerRadius: MockTheme.Corner.card, style: .continuous)
-                    // 深色模式自适应
-                    .fill(Color(NSColor.controlBackgroundColor))
-                    .shadow(color: .black.opacity(0.05), radius: 12, y: 4)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: MockTheme.Corner.card, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.05))
-            )
+        content.surfaceCard(padding: padding)
     }
 }
 
@@ -211,39 +192,5 @@ struct MockBottomBar: View {
         .font(.system(size: 12))
         .foregroundColor(.secondary)
         .padding(.vertical, 10)
-    }
-}
-
-// MARK: - 胶囊页签（设置页「通用 / 备份 / 外置盘守护」）
-
-struct MockCapsuleTabs<T: Hashable>: View {
-    let tabs: [(value: T, title: String)]
-    @Binding var selection: T
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(tabs, id: \.value) { tab in
-                let selected = selection == tab.value
-                Button { selection = tab.value } label: {
-                    Text(tab.title)
-                        .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                        .foregroundColor(selected ? MockTheme.accent : .primary)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 8)
-                        .background(
-                            Capsule().fill(selected
-                                ? MockTheme.accent.opacity(0.13)
-                                : Color.primary.opacity(0.05))
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(
-                                selected ? MockTheme.accent.opacity(0.35) : Color.clear,
-                                lineWidth: 1)
-                        )
-                }
-                .buttonStyle(.plain)
-            }
-            Spacer()
-        }
     }
 }

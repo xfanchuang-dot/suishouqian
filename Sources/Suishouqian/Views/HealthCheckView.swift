@@ -18,48 +18,70 @@ struct HealthCheckView: View {
     let checker = HealthChecker()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                    .entrance(delay: 0)
-
-                // 核心状态板：链接一览（健康态也是信息，常驻显示）
-                linkSection
-                    .entrance(delay: 0.05)
-
-                // ── 需要行动：应用/盘处于问题状态，各分区都有修复或恢复动作 ──
-                if hasActionItems {
-                    groupHeader(l10n("需要行动"), systemImage: "exclamationmark.circle.fill",
-                                tint: .orange)
-                        .entrance(delay: 0.08)
-                    if !model.regressions.isEmpty { regressionSection.entrance(delay: 0.1) }
-                    if model.diskHealth.contains(where: \.isCritical) {
-                        diskHealthSection.entrance(delay: 0.12)
-                    }
-                    if !model.speedAlerts.isEmpty { speedAlertSection.entrance(delay: 0.14) }
-                    if !model.lostVolumes.isEmpty { lostVolumeSection.entrance(delay: 0.16) }
-                    if !model.backups.isEmpty { backupSection.entrance(delay: 0.18) }
-                    if !model.residues.isEmpty { residueSection.entrance(delay: 0.2) }
-                }
-
-                // ── 仅供参考：顾问建议与机会，不是问题状态 ──
-                if hasReferenceItems {
-                    groupHeader(l10n("仅供参考"), systemImage: "info.circle.fill", tint: .secondary)
-                        .entrance(delay: 0.22)
-                    if !model.usageSuggestions.isEmpty { usageSection.entrance(delay: 0.24) }
-                    if !model.unusedApps.isEmpty { unusedSection.entrance(delay: 0.26) }
-                    if !model.launchAgents.isEmpty { launchAgentSection.entrance(delay: 0.28) }
-                    if model.spotlightIndexing == true {
-                        spotlightSection.entrance(delay: 0.3)
-                    } else if model.spotlightIndexing == false {
-                        spotlightOffSection.entrance(delay: 0.3)
-                    }
-                    if !model.bigFiles.isEmpty { bigFileSection.entrance(delay: 0.32) }
-                }
-
-                if isEmptyPage && !model.isChecking { emptyState }
+        VStack(spacing: 0) {
+            // 顶栏（v3.6 对标 AppPorts）：页面不带大标题，右上角是「扫描中 / 重新扫描」
+            PageToolbar {
+                EmptyView()
+            } trailing: {
+                headerControls
             }
-            .padding(.vertical, 4)
+
+            // 磁盘横条（SMART 圆点/测速/离线卡）钉在卡顶，不随下面的列表滚动
+            VStack(spacing: 0) {
+                DiskBarView()
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        // 扫描中：微光条扫过，比干转的菊花更有"在干活"的感觉
+                        if model.isChecking {
+                            ShimmerBar(height: 6)
+                                .transition(.opacity)
+                        }
+
+                        // 核心状态板：链接一览（健康态也是信息，常驻显示）
+                        linkSection
+                            .entrance(delay: 0.05)
+
+                        // ── 需要行动：应用/盘处于问题状态，各分区都有修复或恢复动作 ──
+                        if hasActionItems {
+                            groupHeader(l10n("需要行动"), systemImage: "exclamationmark.circle.fill",
+                                        tint: .orange)
+                                .entrance(delay: 0.08)
+                            if !model.regressions.isEmpty { regressionSection.entrance(delay: 0.1) }
+                            if model.diskHealth.contains(where: \.isCritical) {
+                                diskHealthSection.entrance(delay: 0.12)
+                            }
+                            if !model.speedAlerts.isEmpty { speedAlertSection.entrance(delay: 0.14) }
+                            if !model.lostVolumes.isEmpty { lostVolumeSection.entrance(delay: 0.16) }
+                            if !model.backups.isEmpty { backupSection.entrance(delay: 0.18) }
+                            if !model.residues.isEmpty { residueSection.entrance(delay: 0.2) }
+                        }
+
+                        // ── 仅供参考：顾问建议与机会，不是问题状态 ──
+                        if hasReferenceItems {
+                            groupHeader(l10n("仅供参考"), systemImage: "info.circle.fill", tint: .secondary)
+                                .entrance(delay: 0.22)
+                            if !model.usageSuggestions.isEmpty { usageSection.entrance(delay: 0.24) }
+                            if !model.unusedApps.isEmpty { unusedSection.entrance(delay: 0.26) }
+                            if !model.launchAgents.isEmpty { launchAgentSection.entrance(delay: 0.28) }
+                            if model.spotlightIndexing == true {
+                                spotlightSection.entrance(delay: 0.3)
+                            } else if model.spotlightIndexing == false {
+                                spotlightOffSection.entrance(delay: 0.3)
+                            }
+                            if !model.bigFiles.isEmpty { bigFileSection.entrance(delay: 0.32) }
+                        }
+
+                        if isEmptyPage && !model.isChecking { emptyState }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+            }
+            .surfaceCard()
+            .padding(.horizontal, 10)
+            .padding(.bottom, 10)
         }
         .onAppear {
             runCheck()
@@ -102,34 +124,26 @@ struct HealthCheckView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                MockPageTitle(text: l10n("体检"))
-                Spacer()
-                if model.isChecking {
-                    HStack(spacing: 6) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text(l10n("扫描中..."))
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
-                    .breathe()
-                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                } else {
-                    Button(l10n("重新扫描")) {
-                        runCheck()
-                        model.computeUsage(apps: appState.apps)
-                    }
-                    .controlSize(.small)
-                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                }
-            }
-            // 扫描中：微光条扫过，比干转的菊花更有"在干活"的感觉
+    /// 顶栏右侧：扫描中显示转圈 + 文案（带呼吸），否则是「重新扫描」（静止，不呼吸）
+    private var headerControls: some View {
+        Group {
             if model.isChecking {
-                ShimmerBar(height: 6)
-                    .transition(.opacity)
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(l10n("扫描中..."))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+                .breathe()
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            } else {
+                Button(l10n("重新扫描")) {
+                    runCheck()
+                    model.computeUsage(apps: appState.apps)
+                }
+                .controlSize(.small)
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
         }
         .animation(reduceMotion ? nil : Motion.snappy, value: model.isChecking)

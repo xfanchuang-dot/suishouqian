@@ -21,15 +21,16 @@ struct MigrationPanel: View {
         let movableApps = appState.apps.filter { $0.status == .normal }
         let migratedApps = appState.apps.filter { $0.status == .migrated }
         return VStack(spacing: 0) {
+            // 顶栏（v3.6 对标 AppPorts）：页面不带大标题，次要动作放右上角
+            PageToolbar {
+                EmptyView()
+            } trailing: {
+                Button(l10n("迁移历史")) { showHistory = true }
+                    .controlSize(.small)
+            }
+
             ScrollView {
                 VStack(spacing: 20) {
-                    // 页标题（与其他页统一：MockPageTitle 26pt 大标题）
-                    HStack {
-                        MockPageTitle(text: l10n("迁移"))
-                        Spacer()
-                    }
-                    .padding(.top, 4)
-
                     // 唯一主操作（Task 5）：实色 accent「生成安全计划」——
                     // 点击后先进全局计划评审 Sheet，看到完整计划并「确认并开始」才执行
                     if !movableApps.isEmpty && appState.externalDrive != nil {
@@ -76,8 +77,6 @@ struct MigrationPanel: View {
                     // 唯一主操作；「盘要退休」保留橙色文字以携带既有警告语义
                     if !appState.apps.isEmpty && appState.externalDrive != nil {
                         HStack(spacing: 10) {
-                            Button(l10n("迁移历史")) { showHistory = true }
-                                .secondaryCommand()
                             if !migratedApps.isEmpty {
                                 Button(l10n("全部回迁（%lld 个）", migratedApps.count)) { restoreAll() }
                                     .secondaryCommand()

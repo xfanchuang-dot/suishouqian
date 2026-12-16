@@ -22,15 +22,42 @@ struct DataPanelView: View {
 
     private let dataMigrator = DataMigrator()
 
+    /// 搜索词：只过滤下方的目录清单；上方的存储概览、备份/版本区始终是全量口径
+    @State private var searchText = ""
+
     /// 清单条目 + 已迁移的自选文件夹（排在后面）
-    private var displayItems: [DataMigrator.DataLocationItem] { items + customItems }
+    private var allItems: [DataMigrator.DataLocationItem] { items + customItems }
+
+    private var toolItems: [DataMigrator.DataLocationItem] {
+        displayItems.filter { $0.group == .tool }
+    }
+
+    /// 按名称/路径过滤后的清单（应用数据与工具目录都跟着筛）
+    private var displayItems: [DataMigrator.DataLocationItem] {
+        guard !searchText.isEmpty else { return allItems }
+        return allItems.filter {
+            $0.title.localizedCaseInsensitiveContains(searchText)
+                || $0.path.localizedCaseInsensitiveContains(searchText)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
+            // 顶栏（v3.6 对标 AppPorts）：搜索 + 「迁移其他文件夹」 + 刷新
+            PageToolbar {
+                ToolbarSearchField(placeholder: l10n("搜索数据目录…"), text: $searchText)
+            } trailing: {
+                Button(l10n("迁移其他文件夹…")) { pickAndMigrateCustomFolder() }
+                    .controlSize(.small)
+                    .disabled(isScanning || activeTaskTitle != nil)
+                ToolbarIconButton(
+                    help: l10n("刷新"), action: { rescan() },
+                    isBusy: isScanning || activeTaskTitle != nil)
+            }
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // —— 效果图：数据存储概览（三色分段条 + 圆点图例，全部真实口径）——
-                    MockPageTitle(text: l10n("数据存储概览"))
+                    // —— 数据存储概览（三色分段条 + 圆点图例，全部真实口径）——
                     storageOverview
 
                     // —— 效果图：备份记录（真实问题项；清理入口在体检页，单一破坏性入口原则）——
@@ -44,12 +71,29 @@ struct DataPanelView: View {
 
                     if !divergences.isEmpty { divergenceSection }
 
-                    ForEach(displayItems) { item in
+                    ForEach(displayItems.filter { $0.group == .app }) { item in
                         row(item)
                     }
 
+                    // 工具目录（v3.6）：开发/AI 工具的缓存与模型，单独一组
+                    if !toolItems.isEmpty {
+                        toolHeader
+                        ForEach(toolItems) { item in
+                            row(item)
+                        }
+                    }
+
                     if displayItems.isEmpty && !isScanning {
-                        emptyState
+                        // 搜索没命中：不说「没有可处理的目录」，也不给重扫按钮
+                        if searchText.isEmpty {
+                            emptyState
+                        } else {
+                            Text(l10n("未找到匹配的数据目录"))
+                                .font(.system(size: 13))
+                                .foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 24)
+                        }
                     }
 
                     if let error = lastError {
@@ -79,7 +123,8 @@ struct DataPanelView: View {
 
     /// 三段：迁移备份（蓝）/ 台账管理的应用数据（紫）/ 其他数据（绿，= 外置盘已用 − 前两项）
     private var storageOverview: some View {
-        let dataBytes = displayItems.filter(\.managedByUs).reduce(Int64(0)) { $0 + $1.sizeBytes }
+        // 全量口径：搜索框里打了字也不能让这条概览跟着变
+        let dataBytes = allItems.filter(\.managedByUs).reduce(Int64(0)) { $0 + $1.sizeBytes }
         let externalUsed = appState.externalDrive.map { $0.totalSize - $0.freeSize } ?? 0
         let otherBytes = max(externalUsed - backupBytes - dataBytes, 0)
         let segments = [
@@ -357,12 +402,17 @@ struct DataPanelView: View {
                 Text(activeTaskTitle ?? l10n("扫描中..."))
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
-            } else {
-                Button(l10n("迁移其他文件夹…")) { pickAndMigrateCustomFolder() }
-                    .controlSize(.small)
-                Button(l10n("重新扫描")) { rescan() }
-                    .controlSize(.small)
             }
+        }
+    }
+
+    private var toolHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SectionHeader(title: l10n("工具目录"), systemImage: "wrench.and.screwdriver")
+            Text(l10n("开发与 AI 工具的下载缓存、模型权重、浏览器驱动。只在装依赖或加载模型时读写，放外置盘不影响日常速度；没插盘时这些工具读不到缓存，个别工具会在原位置重建目录——插回后按上方「分叉」提示处理。"))
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

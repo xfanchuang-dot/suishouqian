@@ -33,39 +33,60 @@ struct OverviewPanel: View {
     @State private var overviewSpeedRunning = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                // —— 效果图头部：大标题 + 双盘卡 + 三统计卡 + 健康评分横幅 ——
-                titleRow
-                diskCardsRow
-                statCardsRow
-                if let score = healthScore {
-                    healthBanner(score)
-                }
-
-                if let missing = tmMissingDirs, !missing.isEmpty, !tmDismissed {
-                    tmCard(missing)
-                }
-
+        VStack(spacing: 0) {
+            // 顶栏（v3.6 对标 AppPorts）：页面不带大标题，只在右上角放「重新检查」
+            PageToolbar {
+                EmptyView()
+            } trailing: {
                 if isChecking {
-                    Text(l10n("正在检查……"))
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                        .padding(.vertical, 20)
-                        .frame(maxWidth: .infinity)
-                } else if actions.isEmpty {
-                    allClear
+                    ProgressView().controlSize(.small)
                 } else {
-                    ForEach(actions) { action in
-                        row(action)
+                    Button { runCheck() } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                }
-
-                if !recentOps.isEmpty {
-                    timelineSection
+                    .buttonStyle(PressableButtonStyle())
+                    .help(l10n("重新检查"))
+                    .accessibilityLabel(l10n("重新检查"))
                 }
             }
-            .padding(.vertical, 4)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // —— 双盘卡 + 三统计卡 + 健康评分横幅 ——
+                    diskCardsRow
+                    statCardsRow
+                    if let score = healthScore {
+                        healthBanner(score)
+                    }
+
+                    if let missing = tmMissingDirs, !missing.isEmpty, !tmDismissed {
+                        tmCard(missing)
+                    }
+
+                    if isChecking {
+                        Text(l10n("正在检查……"))
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .padding(.vertical, 20)
+                            .frame(maxWidth: .infinity)
+                    } else if actions.isEmpty {
+                        allClear
+                    } else {
+                        ForEach(actions) { action in
+                            row(action)
+                        }
+                    }
+
+                    if !recentOps.isEmpty {
+                        timelineSection
+                    }
+                }
+                .padding(.vertical, 4)
+            }
         }
         .onAppear { runCheck() }
         // 附录 A4→6.4：在体检页修完断链切回来，待办必须是最新的，不是上次的快照
@@ -74,25 +95,7 @@ struct OverviewPanel: View {
         }
     }
 
-    // MARK: - 效果图头部组件
-
-    private var titleRow: some View {
-        HStack {
-            MockPageTitle(text: l10n("概览"))
-            if isChecking {
-                ProgressView().controlSize(.small)
-            } else {
-                Button { runCheck() } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                .buttonStyle(.plain)
-                .help(l10n("重新检查"))
-                .accessibilityLabel(l10n("重新检查"))
-            }
-        }
-    }
+    // MARK: - 头部组件
 
     /// 双盘卡（效果图：内置盘紫条 / 外置盘绿条，已用百分比 + 用量/总量）
     private var diskCardsRow: some View {

@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// 跨视图 UI 事件（菜单命令 → 列表搜索框聚焦等）
 extension Notification.Name {
@@ -14,6 +15,8 @@ enum Panel: Int {
     /// v3.1 侧边栏改版新增：应用列表从左栏升格为独立页面（raw 值沿用旧序号不迁移）
     case apps = 4
     case settings = 5
+    /// v3.6 任务中心（对标 AppPorts）：进行中的任务 + 最近操作时间线
+    case tasks = 6
 }
 
 /// 应用委托：迁移进行中拦截退出，杜绝半完成状态的最后一个人为入口
@@ -42,7 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu(title: l10n("随手迁"))
         let defs: [(title: String, tag: Int)] = [
             (l10n("立即扫描"), 0), (l10n("总览面板"), 1), (l10n("应用面板"), 5), (l10n("迁移面板"), 2),
-            (l10n("体检面板"), 3), (l10n("数据面板"), 4), (l10n("设置面板"), 6),
+            (l10n("体检面板"), 3), (l10n("数据面板"), 4), (l10n("设置面板"), 6), (l10n("任务面板"), 7),
         ]
         for (title, tag) in defs {
             let item = NSMenuItem(title: title,
@@ -66,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case 4: state.activePanel = .data
         case 5: state.activePanel = .apps
         case 6: state.activePanel = .settings
+        case 7: state.activePanel = .tasks
         default: break
         }
     }
@@ -78,12 +82,23 @@ struct SuishouqianApp: App {
     private let updateManager = UpdateManager()
     /// 菜单栏常驻（v3.1 实验开关，默认关）
     @AppStorage("menuBarExtraEnabled") private var menuBarExtraEnabled = false
+    /// 外观（v3.6）：system / light / dark，侧栏右下角按钮循环切换
+    @AppStorage("appAppearance") private var appearance = "system"
+
+    private var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "dark": return .dark
+        default: return nil
+        }
+    }
     
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(appState)
-                .frame(minWidth: 800, minHeight: 560)
+                // v3.6 应用页双栏：两栏各至少 ~320pt 才放得下「图标+名称+胶囊+大小」
+                .frame(minWidth: 940, minHeight: 580)
         }
         // 整个标题条去掉（用户反馈：顶部「随手迁」文字所在一块全去）——
         // 交通灯直接悬浮在侧边栏上，窗口拖拽走顶部边缘
@@ -121,6 +136,8 @@ struct SuishouqianApp: App {
                     .keyboardShortcut("4", modifiers: .command)
                 Button(l10n("设置面板")) { appState.activePanel = .settings }
                     .keyboardShortcut("5", modifiers: .command)
+                Button(l10n("任务面板")) { appState.activePanel = .tasks }
+                    .keyboardShortcut("6", modifiers: .command)
             }
             CommandGroup(replacing: .help) {
                 Button(l10n("关于随手迁")) {
@@ -134,6 +151,7 @@ struct SuishouqianApp: App {
         Settings {
             SettingsView()
                 .environmentObject(appState)
+                .preferredColorScheme(colorScheme)
         }
 
         // v3.1 菜单栏常驻：实验开关，默认关闭；只读展示 + 打开/退出
@@ -236,6 +254,35 @@ class AppState: ObservableObject {
     func recordMigrationOutcome(_ outcome: MigrationOutcome, taskID: UUID?) {
         migrationOutcome = outcome
         migrationOutcomeTaskID = taskID
+        noteOutcomeForAttention(outcome)
+    }
+
+    /// 失败/取消/待恢复的收尾结果要让侧栏任务入口亮「!」，成功不用
+    private func noteOutcomeForAttention(_ outcome: MigrationOutcome) {
+        if outcome.kind != .success { taskNeedsAttention = true }
+    }
+
+    // MARK: - 更换迁移目标盘（侧栏「目标存储 › 更换位置」）
+
+    /// 用户显式指定目标盘。VolumeStore 记显式主盘键；DiskMonitor 选盘只认它自己的键，
+    /// 所以同步写过去——两边指向同一块盘，才不会出现「多盘横条选 A、实际迁往 B」。
+    /// 之后走一次 DiskMonitor.refresh(notifyChanges:)：挂载点变了会触发插盘同款链路
+    /// （通知/自愈/重扫），无需在这里重复。
+    func switchTargetVolume(to volume: ManagedVolume) {
+        guard volume.isOnline else { return }
+        guard volume.info.mountPoint != externalDrive?.mountPoint else { return }
+        volumeStore.setPrimary(uuid: volume.id)
+        UserDefaults.standard.set(volume.id, forKey: "selectedExternalVolumeUUID")
+        let monitor = diskMonitor
+        Task { @MainActor in
+            await OffPool.run {
+                _ = VolumeClassifier.refreshTimeMachineCache()
+                monitor.refresh(notifyChanges: true)
+            }
+            self.refreshDrives()
+            await self.volumeStore.refresh()
+            await self.scanApps()
+        }
     }
 
     func beginReviewedPlanBatch(items: [MigrationPlanItem]) {
@@ -279,10 +326,23 @@ class AppState: ObservableObject {
             migrationOutcome = MigrationPlanPresentation.fallbackOutcome(for: newTask)
             migrationOutcomeTaskID = newTask.id
         }
+        if let migrationOutcome {
+            noteOutcomeForAttention(migrationOutcome)
+        }
     }
     @Published var builtinDrive: DriveInfo?
-    /// 侧边栏页面（⌘0~⌘5 可切，ContentView 绑定）
-    @Published var activePanel: Panel = .overview
+    /// 侧边栏页面（⌘0~⌘6 可切，ContentView 绑定）。进任务中心即视为看过收尾结果
+    @Published var activePanel: Panel = .overview {
+        didSet { if activePanel == .tasks { taskNeedsAttention = false } }
+    }
+    /// 最近一次任务以失败/取消/待恢复收尾，且用户还没进任务中心看过（侧栏「!」）
+    @Published private(set) var taskNeedsAttention = false
+    /// 拔盘保护最近一次拦下弹出的时刻：自家弹出按钮失败时要据此判断是否已被守卫说明过原因
+    private var lastEjectVetoAt: Date?
+    var wasEjectVetoedRecently: Bool {
+        guard let lastEjectVetoAt else { return false }
+        return Date().timeIntervalSince(lastEjectVetoAt) < 5
+    }
 
     let scanner = AppScanner()
     let migrator = AppMigrator()
@@ -298,6 +358,38 @@ class AppState: ObservableObject {
     /// 启动监听令牌：addObserver(forName:) 的返回值必须持有，
     /// 否则令牌释放后回调静默失效（经典坑，编译器不报）
     private var launchObserver: NSObjectProtocol?
+
+    /// v3.6：正在运行的应用真身路径（NSWorkspace 的 bundleURL，解析软链接后）。
+    /// 应用行「运行中」胶囊与迁移按钮的禁用态共用；随应用启停实时更新。
+    @Published private(set) var runningBundlePaths: Set<String> = []
+    private var runningCancellable: AnyCancellable?
+    /// runningApplications 每变一次自增；路径解析在 OffPool 完成，回来时只认最新一轮
+    private var runningTrackerGeneration = 0
+
+    func isRunning(_ app: AppItem) -> Bool {
+        if runningBundlePaths.contains(app.path) { return true }
+        if let target = app.symlinkTarget, runningBundlePaths.contains(target) { return true }
+        return false
+    }
+
+    private func startRunningTracker() {
+        runningCancellable = NSWorkspace.shared.publisher(for: \.runningApplications)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] running in
+                guard let self else { return }
+                // 解析软链接要碰文件系统（网络卷上可能卡住）：放 OffPool，主线程只收结果
+                let raw = running.compactMap(\.bundleURL?.path)
+                runningTrackerGeneration += 1
+                let generation = runningTrackerGeneration
+                Task { @MainActor in
+                    let paths = await OffPool.run {
+                        Set(raw.map { ($0 as NSString).resolvingSymlinksInPath })
+                    }
+                    guard generation == runningTrackerGeneration else { return }
+                    if paths != runningBundlePaths { runningBundlePaths = paths }
+                }
+            }
+    }
 
     /// 是否有迁移/回迁任务正在进行（强退保护依据）。
     /// 评审批次的预检阶段还没有 migrationTask，但这段窗口同样不能并发起
@@ -330,6 +422,7 @@ class AppState: ObservableObject {
     }
 
     private func handleEjectVeto(mount: String, apps: [String]) {
+        lastEjectVetoAt = Date()
         let name = (mount as NSString).lastPathComponent
         if apps.isEmpty {
             AuditLog.append("拔盘保护：拦下「\(name)」的弹出（迁移任务正在搬走该卷上的应用）")
@@ -436,6 +529,7 @@ class AppState: ObservableObject {
         ])
         startSpaceGuard()
         startEjectGuard()
+        startRunningTracker()
 
         // v2.2: 启动即尝试断链自愈 + 给历史迁移补台账
         // （补账后，卷改名场景在下次插盘时就能自动接上，无需用户打开体检）
