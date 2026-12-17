@@ -19,10 +19,59 @@ struct EmptyStateView: View {
     /// 插画资源名（Assets.xcassets）。为 nil 时用代码绘制的 SF Symbol 兜底，
     /// 所以资源没放进工程也能编译运行，只是没那么漂亮。
     var imageName: String? = nil
+    /// 紧凑模式：只画图标 + 标题 + 说明 + 操作，用于列表面板/窄窗口，
+    /// 完整插画版用于迁移/体检这类大页。两者是同一组件的两种密度。
+    var compact: Bool = false
 
     @State private var floating = false
 
     var body: some View {
+        if compact {
+            compactBody
+        } else {
+            fullBody
+        }
+    }
+
+    /// 紧凑空状态：图标方块 + 标题/说明 + 可选操作，不抢占面板高度。
+    private var compactBody: some View {
+        VStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(primary.opacity(0.12))
+                    .frame(width: 56, height: 56)
+                Image(systemName: symbol)
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundColor(primary)
+            }
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                Text(subtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 340)
+            }
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(primary))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: 420)
+        .padding(20)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var fullBody: some View {
         VStack(spacing: 28) {
             Spacer(minLength: 24)
             illustration

@@ -5,6 +5,7 @@ import SwiftUI
 /// 只陈列：撤销入口仍在总览页的时间线（那里有可行性重算），这里不做第二扇门。
 struct TaskCenterView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var entries: [JournalEntry] = []
     @State private var isLoading = true
     @State private var showHistory = false
@@ -114,21 +115,20 @@ struct TaskCenterView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "list.bullet")
-                .font(.system(size: 36))
-                .foregroundStyle(.secondary.opacity(0.35))
-            Text(l10n("暂无迁移任务"))
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-            Text(l10n("在「应用」页选一个应用迁移或迁回，进度和结果会显示在这里"))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-        }
+        EmptyStateView(
+            symbol: "list.bullet",
+            accentSymbols: [],
+            gradient: [MockTheme.accent, MockTheme.accent.opacity(0.55)],
+            title: l10n("暂无迁移任务"),
+            subtitle: l10n("在「应用」页选一个应用迁移或迁回，进度和结果会显示在这里"),
+            actionTitle: l10n("去应用页"),
+            action: { appState.activePanel = .apps },
+            reduceMotion: reduceMotion,
+            compact: true
+        )
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
-        .surfaceCard()
+        .padding(16)
+        .surfaceCard(padding: 0)
     }
 
     // MARK: - 数据

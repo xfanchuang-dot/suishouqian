@@ -87,7 +87,7 @@ struct SettingsView: View {
             Toggle("", isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .tint(.blue)  // 开启态为蓝色开关（沿用效果图约定）
+                .tint(MockTheme.accent)  // 开关与全应用唯一强调色一致（蓝）
                 .disabled(disabled)
                 .onChange(of: isOn.wrappedValue) { _, new in onChange?(new) }
         }
@@ -377,7 +377,7 @@ struct SettingsView: View {
             HStack(spacing: 10) {
                 Image(systemName: licenseManager.isPro
                       ? "checkmark.seal.fill" : "heart.fill")
-                    .foregroundColor(licenseManager.isPro ? MockTheme.healthGreen : .red)
+                    .foregroundColor(licenseManager.isPro ? MockTheme.success : MockTheme.accent)
                     .font(.system(size: 16))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l10n("Pro 与许可证"))

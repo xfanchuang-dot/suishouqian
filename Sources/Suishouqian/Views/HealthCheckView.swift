@@ -35,8 +35,23 @@ struct HealthCheckView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         // 扫描中：微光条扫过，比干转的菊花更有"在干活"的感觉
                         if model.isChecking {
-                            ShimmerBar(height: 6)
-                                .transition(.opacity)
+                            // 扫描中：有标题/说明的状态条 + 骨架，不是无标签的渐变条
+                            VStack(alignment: .leading, spacing: 10) {
+                                ScanBanner(
+                                    title: l10n("正在扫描"),
+                                    detail: l10n("上次结果会保留，完成后刷新；首次扫描可能需要几十秒")
+                                )
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(l10n("正在核查"))
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(.secondary)
+                                    SkeletonRow(lines: 2)
+                                    SkeletonRow(lines: 2)
+                                }
+                                .padding(12)
+                                .surfaceCard(padding: 0)
+                            }
+                            .transition(.opacity)
                         }
 
                         // 核心状态板：链接一览（健康态也是信息，常驻显示）

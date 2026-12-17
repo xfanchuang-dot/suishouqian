@@ -7,6 +7,7 @@ import SwiftUI
 /// 破坏性动作全软件只保留一个入口，避免两处代码各自演化出不同的确认与回滚行为。
 struct OverviewPanel: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var links: [LinkHealth] = []
     @State private var backups: [BackupIssue] = []
@@ -18,6 +19,8 @@ struct OverviewPanel: View {
     @State private var isChecking = false
     /// 健康分（v3.0）：总览检查跑完顺带出分，只读派生
     @State private var healthScore: HealthScore.Result?
+    /// 是否已完成至少一次检查：未检查时不能显示“一切正常”
+    @State private var hasChecked = false
     /// 最近操作（v3.0 OperationJournal）：时间线 + 撤销按钮
     @State private var recentOps: [JournalEntry] = []
     /// 每条操作的撤销可行性（runCheck 时统一在 OffPool 算好，key=entry.id）
@@ -68,13 +71,25 @@ struct OverviewPanel: View {
                     }
 
                     if isChecking {
-                        Text(l10n("正在检查……"))
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                            .padding(.vertical, 20)
-                            .frame(maxWidth: .infinity)
-                    } else if actions.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ScanBanner(
+                                title: l10n("正在检查"),
+                                detail: l10n("上次结果会保留，完成后更新待办")
+                            )
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(l10n("正在核查"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                SkeletonRow(lines: 2)
+                                SkeletonRow(lines: 2)
+                            }
+                            .padding(12)
+                            .surfaceCard(padding: 0)
+                        }
+                    } else if actions.isEmpty && hasChecked {
                         allClear
+                    } else if actions.isEmpty {
+                        pendingCheck
                     } else {
                         ForEach(actions) { action in
                             row(action)
@@ -224,7 +239,7 @@ struct OverviewPanel: View {
         return HStack(spacing: 16) {
             statCard(icon: "square.grid.2x2.fill", color: MockTheme.accent,
                      value: "\(appState.apps.count)", unit: nil, label: l10n("应用总数"))
-            statCard(icon: "arrow.up.right", color: MockTheme.statOrange,
+            statCard(icon: "arrow.up.right", color: .teal,
                      value: "\(offInternal)", unit: nil, label: l10n("已迁移"))
             statCard(icon: "leaf.fill", color: MockTheme.healthGreen,
                      value: Self.shortValue(savable), unit: Self.shortUnit(savable), label: l10n("可省空间"))
@@ -265,12 +280,13 @@ struct OverviewPanel: View {
         .mockCard()
     }
 
-    /// 健康评分横幅（效果图：浅绿渐变底，盾勾图标 + 标题/副标题 + 右侧大分数）
+    /// 健康评分横幅：底色/图标跟随分数（绿/青/橙/红），不再固定浅绿。
     private func healthBanner(_ score: HealthScore.Result) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.shield.fill")
+        let tint = scoreColor(score.score)
+        return HStack(spacing: 12) {
+            Image(systemName: score.score >= 90 ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
                 .font(.system(size: 26))
-                .foregroundColor(MockTheme.healthGreen)
+                .foregroundColor(tint)
             VStack(alignment: .leading, spacing: 3) {
                 Text(l10n("健康评分"))
                     .font(.system(size: 16, weight: .semibold))
@@ -294,11 +310,16 @@ struct OverviewPanel: View {
         .padding(.vertical, 14)
         .background(
             RoundedRectangle(cornerRadius: MockTheme.Corner.card, style: .continuous)
-                .fill(MockTheme.healthBanner)
+                .fill(
+                    LinearGradient(
+                        colors: [tint.opacity(0.10), tint.opacity(0.04)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                )
         )
         .overlay(
             RoundedRectangle(cornerRadius: MockTheme.Corner.card, style: .continuous)
-                .strokeBorder(MockTheme.healthGreen.opacity(0.25))
+                .strokeBorder(tint.opacity(0.25))
         )
         .hoverLift()
         .contentShape(Rectangle())
@@ -428,24 +449,41 @@ struct OverviewPanel: View {
     }
 
     private var allClear: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 32))
-                .foregroundStyle(MockTheme.accent)
-            Text(l10n("一切正常"))
-                .font(.system(size: 13, weight: .semibold))
-            Text(l10n("没有待处理的事项。断链、备份、残留、自启、盘面都检查过了"))
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
+        EmptyStateView(
+            symbol: "checkmark.seal.fill",
+            accentSymbols: [],
+            gradient: [MockTheme.success, .teal],
+            title: l10n("一切正常"),
+            subtitle: l10n("没有待处理的事项。断链、备份、残留、自启、盘面都检查过了"),
+            reduceMotion: reduceMotion,
+            compact: true
+        )
+        .padding(16)
+        .surfaceCard(padding: 0)
+    }
+
+    /// 首次检查完成前的占位：不误报“健康”。
+    private var pendingCheck: some View {
+        EmptyStateView(
+            symbol: "hourglass",
+            accentSymbols: [],
+            gradient: [MockTheme.accent, MockTheme.accent.opacity(0.55)],
+            title: l10n("还没有检查结果"),
+            subtitle: l10n("首次检查完成后，这里会显示需要处理的事项"),
+            actionTitle: l10n("重新检查"),
+            action: runCheck,
+            reduceMotion: reduceMotion,
+            compact: true
+        )
+        .padding(16)
+        .surfaceCard(padding: 0)
     }
 
     // MARK: - 检查
 
     private func runCheck() {
         isChecking = true
+        hasChecked = false
         let drive = appState.externalDrive?.mountPoint
         let apps = appState.apps
         Task {
@@ -484,6 +522,7 @@ struct OverviewPanel: View {
                     return missing
                 }
             }
+            hasChecked = true
             isChecking = false
         }
     }
@@ -578,7 +617,15 @@ struct OverviewPanel: View {
 
                     Spacer()
 
-                    // 撤销：可行性实时重验过才亮（uninstall 走废纸篓特殊路径也在此列）
+                    // 结果标签 + 撤销：可行性实时重验过才亮（uninstall 走废纸篓特殊路径也在此列）
+                    if entry.isUndone {
+                        StatusChip(l10n("已撤销"), color: .secondary)
+                    } else if entry.isOK {
+                        StatusChip(l10n("成功"), color: MockTheme.success)
+                    } else {
+                        StatusChip(l10n("失败"), color: MockTheme.danger)
+                    }
+
                     if let plan = undoPlans[entry.id], plan.feasible,
                        !entry.isUndone, !isUndoing {
                         Button(l10n("撤销")) { undo(entry) }
@@ -586,10 +633,6 @@ struct OverviewPanel: View {
                             .buttonStyle(.bordered)
                             .help(plan.message)
                     }
-
-                    Circle()
-                        .fill(entry.isOK ? Color.green : Color.red)
-                        .frame(width: 7, height: 7)
                 }
                 .padding(.vertical, 6)
                 .padding(.horizontal, 12)

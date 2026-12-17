@@ -44,6 +44,36 @@ struct MigrationPanel: View {
                         .padding(.top, 12)
                     }
 
+                    // 计划预览：可迁移数量 / 预计释放空间 / 目标盘，与主操作上下连续
+                    if !movableApps.isEmpty, let drive = appState.externalDrive {
+                        let size = movableApps.reduce(Int64(0)) { $0 + $1.size }
+                        HStack(spacing: 8) {
+                            Image(systemName: "square.stack.2x2")
+                                .font(.system(size: 12))
+                                .foregroundStyle(MockTheme.accent)
+                            Text(l10n("%lld 个应用可迁移 · 可释放 %@", movableApps.count,
+                                     ByteCountFormatter.string(fromByteCount: size, countStyle: .file)))
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Label(l10n("目标 %@", drive.name), systemImage: "externaldrive.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                                .fill(Surface.content)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                                .strokeBorder(Surface.hairline, lineWidth: 1)
+                        )
+                    }
+
                     // 当前任务 / 终态结果：统一委托给执行视图
                     // （Task 3：阶段时间线 + 协作式取消 + 成功/取消/失败安全文案面）
                     if appState.migrationTask != nil || appState.migrationOutcome != nil

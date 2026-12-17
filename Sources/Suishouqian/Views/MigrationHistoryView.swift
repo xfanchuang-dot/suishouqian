@@ -20,7 +20,24 @@ struct MigrationHistoryView: View {
             }
             .padding(.horizontal, 24)
             .padding(.top, 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, 4)
+            HStack(spacing: 8) {
+                Text(l10n("共 %lld 条", entries.count))
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                Text(l10n("成功 %lld", entries.filter { $0.isOK }.count))
+                    .font(.system(size: 11))
+                    .foregroundColor(MockTheme.success)
+                Text(l10n("失败 %lld", entries.filter { !$0.isOK }.count))
+                    .font(.system(size: 11))
+                    .foregroundColor(MockTheme.danger)
+                Text(l10n("已撤销 %lld", entries.filter { $0.isUndone }.count))
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
 
             if isLoading {
                 Spacer()
@@ -103,7 +120,12 @@ struct MigrationHistoryView: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 8)
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(Surface.content)
+        .overlay(alignment: .bottom) {
+            Divider()
+                .padding(.horizontal, 24)
+                .background(Surface.content)
+        }
     }
 
     private func dayFormatted(_ day: Date) -> String {
@@ -146,33 +168,19 @@ struct MigrationHistoryView: View {
                         .font(.system(size: 12))
                         .foregroundColor(.secondary.opacity(0.7))
                 }
+                if !entry.isOK && !entry.isUndone, !entry.result.isEmpty {
+                    Text(entry.result)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                }
             }
 
             Spacer()
 
-            // 状态
-            if entry.isUndone {
-                Text(l10n("已撤销"))
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.primary.opacity(0.06)))
-            } else if !entry.isOK {
-                Text(l10n("失败"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.red)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.red.opacity(0.1)))
-            } else {
-                Text(l10n("成功"))
-                    .font(.system(size: 11))
-                    .foregroundColor(MockTheme.healthGreen)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(MockTheme.healthGreen.opacity(0.1)))
-            }
+            StatusChip(entry.isUndone ? l10n("已撤销") : !entry.isOK ? l10n("失败") : l10n("成功"),
+                       color: entry.isUndone ? .secondary
+                           : entry.isOK ? MockTheme.success : MockTheme.danger)
         }
         .padding(12)
         .mockCard(padding: 12)

@@ -3,6 +3,7 @@ import SwiftUI
 /// 数据面板：已知大数据目录的迁移（原生搬迁指引 / 链接迁移）+ 离线分叉对账
 struct DataPanelView: View {
     @EnvironmentObject var appState: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var items: [DataMigrator.DataLocationItem] = []
     @State private var customItems: [DataMigrator.DataLocationItem] = []
@@ -57,52 +58,76 @@ struct DataPanelView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // —— 数据存储概览（三色分段条 + 圆点图例，全部真实口径）——
-                    storageOverview
+                    // 冷扫描：没有任何数据就用骨架占位，主体不整片空白
+                    if isScanning && items.isEmpty && customItems.isEmpty
+                        && divergences.isEmpty && versions.isEmpty && backupBytes == 0 {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ScanBanner(
+                                title: l10n("正在扫描数据目录"),
+                                detail: l10n("完成后显示可搬迁目录、备份与版本；首次扫描可能需要几十秒")
+                            )
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(l10n("正在准备数据"))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                SkeletonRow(lines: 2)
+                                SkeletonRow(lines: 2)
+                                SkeletonRow(lines: 1)
+                            }
+                            .padding(12)
+                            .surfaceCard(padding: 0)
+                        }
+                        .padding(.vertical, 4)
+                    } else {
+                        // 热更新：保留上次结果，顶部一条带说明的扫描条
+                        if isScanning {
+                            ScanBanner(
+                                title: l10n("正在更新数据目录"),
+                                detail: l10n("保留上次结果，完成后刷新")
+                            )
+                        }
 
-                    // —— 效果图：备份记录（真实问题项；清理入口在体检页，单一破坏性入口原则）——
-                    backupSection
+                        // —— 数据存储概览（三色分段条 + 圆点图例 + 统计口径）——
+                        storageOverview
 
-                    // Pro：历史备份版本（列表/恢复/删除；未解锁显示锁定卡）
-                    versionsSection
+                        // —— 备份问题：优先级高于历史版本，是当前要处理的实事 ——
+                        backupSection
 
-                    header
-                    hint
+                        // —— 离线分叉：需要用户决策，排在历史版本前 ——
+                        if !divergences.isEmpty { divergenceSection }
 
-                    if !divergences.isEmpty { divergenceSection }
+                        // Pro：历史备份版本（列表/恢复/删除；未解锁显示锁定卡）
+                        versionsSection
 
-                    ForEach(displayItems.filter { $0.group == .app }) { item in
-                        row(item)
-                    }
+                        header
+                        hint
 
-                    // 工具目录（v3.6）：开发/AI 工具的缓存与模型，单独一组
-                    if !toolItems.isEmpty {
-                        toolHeader
-                        ForEach(toolItems) { item in
+                        ForEach(displayItems.filter { $0.group == .app }) { item in
                             row(item)
                         }
-                    }
 
-                    if displayItems.isEmpty && !isScanning {
-                        // 搜索没命中：不说「没有可处理的目录」，也不给重扫按钮
-                        if searchText.isEmpty {
-                            emptyState
-                        } else {
-                            Text(l10n("未找到匹配的数据目录"))
-                                .font(.system(size: 13))
-                                .foregroundColor(.secondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 24)
+                        // 工具目录（v3.6）：开发/AI 工具的缓存与模型，单独一组
+                        if !toolItems.isEmpty {
+                            toolHeader
+                            ForEach(toolItems) { item in
+                                row(item)
+                            }
                         }
-                    }
 
-                    if let error = lastError {
-                        Text(error)
-                            .font(.system(size: 12))
-                            .foregroundColor(.red)
+                        if displayItems.isEmpty && !isScanning {
+                            // 搜索没命中：不说「没有可处理的目录」，也不给重扫按钮
+                            if searchText.isEmpty {
+                                emptyState
+                            } else {
+                                noMatchState
+                            }
+                        }
+
+                        if lastError != nil { errorBanner }
                     }
                 }
                 .padding(.vertical, 4)
+                .padding(.bottom, 28)
             }
             .onAppear {
                 licenseManager.refreshEntitlement()
@@ -134,20 +159,76 @@ struct DataPanelView: View {
             MockSegment(label: l10n("其他数据"), bytes: otherBytes,
                         color: Color(red: 0.20, green: 0.78, blue: 0.55)),
         ]
-        return VStack(alignment: .leading, spacing: 14) {
-            MockSegmentedBar(segments: segments)
-            HStack(spacing: 20) {
-                ForEach(segments) { seg in
-                    HStack(spacing: 6) {
-                        Circle().fill(seg.color).frame(width: 8, height: 8)
-                        Text("\(seg.label) \(seg.formatted)")
-                            .font(.system(size: 12))
-                            .foregroundColor(.secondary)
-                    }
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "cylinder")
+                    .font(.system(size: 12))
+                    .foregroundStyle(MockTheme.accent)
+                Text(l10n("数据存储概览"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .tracking(0.5)
+                Spacer(minLength: 0)
+                if let drive = appState.externalDrive {
+                    Text(l10n("已用 %@ / 共 %@", ByteCountFormatter.string(fromByteCount: externalUsed, countStyle: .file), drive.totalFormatted))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                Spacer()
+            }
+
+            if appState.externalDrive == nil {
+                HStack(spacing: 8) {
+                    Image(systemName: "externaldrive.badge.exclamationmark")
+                        .foregroundColor(MockTheme.warning)
+                    Text(l10n("还没有连接目标盘；连接后这里显示迁移备份、应用数据与其他数据的真实占用"))
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                        .fill(MockTheme.warning.opacity(0.07))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                        .strokeBorder(MockTheme.warning.opacity(0.25), lineWidth: 1)
+                )
+            } else {
+                MockSegmentedBar(segments: segments)
+                HStack(spacing: 20) {
+                    ForEach(segments) { seg in
+                        HStack(spacing: 6) {
+                            Circle().fill(seg.color).frame(width: 8, height: 8)
+                            Text("\(seg.label) \(seg.formatted)")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    Spacer()
+                }
+                HStack(spacing: 16) {
+                    Label(l10n("可释放空间"), systemImage: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 12))
+                    Spacer(minLength: 0)
+                    Text(ByteCountFormatter.string(fromByteCount: appState.externalDrive?.freeSize ?? 0, countStyle: .file))
+                        .font(.system(size: 13, weight: .semibold))
+                        .monospacedDigit()
+                    Text(l10n("/ 共 %@", appState.externalDrive?.totalFormatted ?? "-"))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                }
+                Text(l10n("口径：外置盘已用 = 迁移备份 + 台账应用数据 + 其他（＝已用 − 前两项）。搜索不影响本卡"))
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(14)
+        .surfaceCard(padding: 0)
     }
 
     // MARK: - 备份记录（效果图行样式：图标方块 + 标题/副标题 + 大小 + 箭头）
@@ -162,12 +243,12 @@ struct DataPanelView: View {
                 if !backupIssues.isEmpty {
                     Button(l10n("清理残留")) { appState.activePanel = .health }
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(Color(red: 0.90, green: 0.35, blue: 0.45))
+                        .foregroundColor(MockTheme.danger)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 7)
                         .background(
                             Capsule().strokeBorder(
-                                Color(red: 0.90, green: 0.35, blue: 0.45).opacity(0.6),
+                                MockTheme.danger.opacity(0.6),
                                 lineWidth: 1)
                         )
                         .buttonStyle(.plain)
@@ -544,23 +625,67 @@ struct DataPanelView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "shippingbox")
-                .font(.system(size: 28))
-                .foregroundStyle(MockTheme.accent)
-            Text(l10n("没有发现可处理的数据目录"))
-                .font(.system(size: 13, weight: .semibold))
-            Text(l10n("装了剪映、LM Studio、Docker 等应用后，这里会自动出现搬迁入口"))
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-            // 6.6（Muse 审查）：扫描失败与"真没有"共用空状态，必须给重试动作
-            Button(l10n("重新扫描")) { rescan() }
+        EmptyStateView(
+            symbol: "shippingbox",
+            accentSymbols: [],
+            gradient: [MockTheme.accent, MockTheme.accent.opacity(0.55)],
+            title: l10n("没有发现可处理的数据目录"),
+            subtitle: l10n("装了剪映、LM Studio、Docker 等应用后，这里会自动出现搬迁入口"),
+            actionTitle: l10n("重新扫描"),
+            action: rescan,
+            reduceMotion: reduceMotion,
+            compact: true
+        )
+        .frame(maxWidth: .infinity)
+        .padding(16)
+        .surfaceCard(padding: 0)
+    }
+
+    /// 搜索无命中：明确是“没匹配”，不假装扫描失败，也不提示重扫
+    private var noMatchState: some View {
+        EmptyStateView(
+            symbol: "line.3.horizontal.decrease.circle",
+            accentSymbols: [],
+            gradient: [MockTheme.accent, MockTheme.accent.opacity(0.55)],
+            title: l10n("未找到匹配的数据目录"),
+            subtitle: l10n("搜索词没有命中目录名或完整路径；可以换关键词或清除搜索"),
+            reduceMotion: reduceMotion,
+            compact: true
+        )
+        .frame(maxWidth: .infinity)
+        .padding(16)
+        .surfaceCard(padding: 0)
+    }
+
+    /// 扫描失败：与“真没有”分开，保留重试与错误原文
+    private var errorBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 13))
+                .foregroundColor(MockTheme.danger)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(l10n("扫描数据目录失败"))
+                    .font(.system(size: 13, weight: .semibold))
+                Text(lastError ?? "")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button(l10n("重试")) { rescan() }
                 .controlSize(.small)
                 .buttonStyle(.bordered)
-                .disabled(isScanning)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                .fill(MockTheme.danger.opacity(0.07))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                .strokeBorder(MockTheme.danger.opacity(0.25), lineWidth: 1)
+        )
     }
 
     // MARK: - Actions

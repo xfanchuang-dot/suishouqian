@@ -10,10 +10,10 @@ enum Theme {
     // 品牌色与渐变统一由 MockTheme 提供（baseline-ui 审计：旧蓝青渐变已退役，
     // 全应用唯一强调色 = MockTheme.accent 蓝（UU 远程官网））
 
-    /// 统一圆角（已与 MockTheme.Corner 合并到效果图皮肤一套体系）：
-    /// 卡片 16、图标容器 10、小徽章 7
+    /// 统一圆角：卡片 12、图标容器 10、小徽章 7。
+    /// 与 Surface.Corner.panel / MockTheme.Corner.card 一致，全应用只一套卡片圆角。
     enum Corner {
-        static let card: CGFloat = 16
+        static let card: CGFloat = 12
         static let iconBox: CGFloat = 10
         static let badge: CGFloat = 7
     }
@@ -38,6 +38,8 @@ struct SectionHeader: View {
 }
 
 /// 状态胶囊：着色背景 + 同色文字与图标
+/// StatusChip 的旧别名：同一个视觉、同一份文案/图标逻辑，
+/// 避免页面各写一版 13% 底/无描边的胶囊。
 struct StatusPill: View {
     let text: String
     let systemImage: String?
@@ -50,37 +52,19 @@ struct StatusPill: View {
     }
 
     var body: some View {
-        HStack(spacing: 3) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.system(size: 8, weight: .bold))
-            }
-            Text(text)
-                .font(.system(size: 10, weight: .semibold))
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.13), in: Capsule())
-        .foregroundColor(color)
+        StatusChip(text, systemImage: systemImage, color: color)
     }
 }
 
 /// 卡片背景：与效果图皮肤（MockCardModifier）同一套视觉——
 /// r16 圆角 + 发丝描边 + 柔影。两套卡片体系已合并（2026-11 界面整洁度优化）：
 /// 旧 Golden Gate 渐变描边退役，cardStyle/mockCard 只剩 padding 差异。
+/// 卡片：与 surfaceCard/mockCard 同一套（r12 + 纯色底 + 发丝描边，不叠阴影）。
+/// 过去这里单独用 r16 + 投影，导致同页出现两套卡片语言；统一后
+/// 概览/数据/体检/迁移/应用页的卡片圆角与内边距一致。
 struct CardStyle: ViewModifier {
     func body(content: Content) -> some View {
-        content
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.Corner.card, style: .continuous)
-                    .fill(Color(NSColor.controlBackgroundColor))
-                    .shadow(color: .black.opacity(0.05), radius: 12, y: 4)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Corner.card, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.05))
-            )
+        content.surfaceCard(padding: 14)
     }
 }
 

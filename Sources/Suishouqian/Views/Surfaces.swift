@@ -38,6 +38,28 @@ enum Surface {
         static let sidebarIcon = Font.system(size: 15, weight: .medium)
         static let toolbar = Font.system(size: 12.5)
     }
+
+    /// 页面/卡片/行间距的唯一来源：各页直接用这些值，避免散落数字。
+    enum Spacing {
+        static let pageHorizontal: CGFloat = 16
+        static let pageTop: CGFloat = 8
+        static let pageBottom: CGFloat = 12
+        static let card: CGFloat = 12
+        static let cardInner: CGFloat = 14
+        static let sectionGap: CGFloat = 16
+        static let rowGap: CGFloat = 12
+        static let toolbarHeight: CGFloat = 48
+    }
+
+    /// 文字层级：标题 26 / 区段 15 / 正文 13 / 说明 11 / 细节 10。
+    enum TextStyle {
+        static let screenTitle = Font.system(size: 26, weight: .bold)
+        static let sectionTitle = Font.system(size: 15, weight: .semibold)
+        static let body = Font.system(size: 13, weight: .medium)
+        static let bodyRegular = Font.system(size: 13)
+        static let detail = Font.system(size: 11)
+        static let caption = Font.system(size: 10)
+    }
 }
 
 // MARK: - 面板 / 卡片
@@ -378,6 +400,98 @@ struct CapacityMeter: View {
             .foregroundStyle(.secondary)
         }
         .font(.system(size: 11))
+    }
+}
+
+// MARK: - 共享小组件
+
+/// 已选数量/体积：仅在有选择时出现，用强调色胶囊让「选了什么」第一眼可见。
+struct SelectionCaption: View {
+    let count: Int
+    let size: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checklist")
+                .font(.system(size: 10, weight: .semibold))
+            Text(l10n("已选 %lld 个", count))
+                .font(.system(size: 11, weight: .semibold))
+            Text(verbatim: size)
+                .font(.system(size: 11))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .foregroundStyle(MockTheme.accent)
+        .background(MockTheme.accent.opacity(0.10), in: Capsule())
+        .overlay(Capsule().strokeBorder(MockTheme.accent.opacity(0.25), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(l10n("已选 %lld 个，共 %@", count, size))
+    }
+}
+
+/// 扫描/加载状态条：必须有文案，不能只留一条无标签的渐变条。
+struct ScanBanner: View {
+    let title: String
+    var detail: String? = nil
+    var isBusy: Bool = true
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if isBusy {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(MockTheme.healthGreen)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                .fill(Surface.content)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Surface.Corner.panel, style: .continuous)
+                .strokeBorder(Surface.hairline, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 骨架行：用系统 redaction 占位（动效/减少动态效果由系统统一处理）。
+struct SkeletonRow: View {
+    var lines: Int = 2
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.primary.opacity(0.06))
+                .frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(0..<max(1, lines), id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Color.primary.opacity(index == 0 ? 0.09 : 0.06))
+                        .frame(height: index == 0 ? 12 : 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 4)
+        .accessibilityHidden(true)
     }
 }
 

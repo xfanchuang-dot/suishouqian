@@ -39,9 +39,15 @@ enum MockTheme {
         startPoint: .leading, endPoint: .trailing)
     static let healthGreen = Color(red: 0.13, green: 0.70, blue: 0.45)
     static let statOrange = Color(red: 0.96, green: 0.62, blue: 0.20)
+    /// 语义色：成功/警告/危险/信息。磁盘类型色（内置蓝、外置绿）只用于容量条，
+    /// 风险/状态一律用这里，避免“绿=外置盘”和“绿=健康”混用。
+    static let success = healthGreen
+    static let warning = statOrange
+    static let danger = Color(red: 0.90, green: 0.25, blue: 0.32)
+    static let info = accent
 
     enum Corner {
-        static let card: CGFloat = 16     // 页内卡片
+        static let card: CGFloat = 12     // 页内卡片（与 Surface/Theme 一致）
         static let iconSquare: CGFloat = 10
         static let bar: CGFloat = 5
     }
@@ -50,7 +56,8 @@ enum MockTheme {
 // MARK: - 页面容器 / 页内卡片（v3.6 起对标 AppPorts 的「灰画布 + 发丝线面板」）
 //
 // 页面不再整页套一张带阴影的大白卡：内容直接坐在灰画布（Surface.canvas）上，
-// 卡片是纯色面 + r12 连续圆角 + 发丝描边、不叠阴影。品牌紫与用量条渐变不变。
+// 卡片是纯色面 + r12 连续圆角 + 发丝描边、不叠阴影。
+// mockCard/surfaceCard/cardStyle 三处已合并到同一 modifier，只有内边距不同。
 
 private struct MockPageModifier: ViewModifier {
     func body(content: Content) -> some View {

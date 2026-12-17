@@ -98,7 +98,7 @@ struct AppListView: View {
             }
 
             if viewMode == .chart {
-                sizeChartView(apps: localApps + externalApps)
+                sizeChartView(local: localApps, external: externalApps)
             } else {
                 HStack(alignment: .top, spacing: 10) {
                     localPane
@@ -264,11 +264,13 @@ struct AppListView: View {
                     .modifier(AppRowAppearance(
                         isSelected: selection.wrappedValue.contains(app.id), index: index))
             }
-            // 给底部悬浮操作条让位，最后一行不被盖住
-            Color.clear.frame(height: 48)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .accessibilityHidden(true)
+            // 只在有选择时给底部操作条让位；没选中时不留空白
+            if !selection.wrappedValue.isEmpty {
+                Color.clear.frame(height: 48)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .accessibilityHidden(true)
+            }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -279,23 +281,16 @@ struct AppListView: View {
     // MARK: - 空状态
 
     private func paneEmptyState(symbol: String, text: String, hint: String? = nil) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 32))
-                .foregroundStyle(.secondary.opacity(0.35))
-            Text(text)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-            if let hint {
-                Text(hint)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, 20)
+        EmptyStateView(
+            symbol: symbol,
+            accentSymbols: [],
+            gradient: [MockTheme.accent, MockTheme.accent.opacity(0.55)],
+            title: text,
+            subtitle: hint ?? "",
+            reduceMotion: reduceMotion,
+            compact: true
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -331,23 +326,13 @@ struct AppListView: View {
     // MARK: - 底部操作条
 
     /// 「已选 N 个（总大小）」：有选中才出现
-    @ViewBuilder
-    private func selectionCaption(_ chosen: [AppItem]) -> some View {
-        if !chosen.isEmpty {
-            Text(l10n("已选 %lld 个（%@）", chosen.count, Self.totalSize(chosen)))
-                .font(.system(size: 11, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-    }
-
     private var localFooter: some View {
         let chosen = localApps.filter { selectedLocal.contains($0.id) }
         // 任务进行中不再发起新的迁移：服务端同时只接受一个迁移任务
         let movable = appState.isMigrationActive ? [] : movableSelection
-        return HStack(spacing: 8) {
-            selectionCaption(chosen)
+        if chosen.isEmpty { return AnyView(EmptyView()) }
+        return AnyView(HStack(spacing: 8) {
+            SelectionCaption(count: chosen.count, size: Self.totalSize(chosen))
             Spacer(minLength: 0)
             // 纯搬迁与「迁移」并列显示，不藏进菜单——它是对「更新把迁移顶掉」的
             // 机制性解法，必须在动手那一刻就看得见
@@ -370,14 +355,16 @@ struct AppListView: View {
         .padding(.leading, 12)
         .padding(.trailing, 24)
         .padding(.vertical, 10)
+    )
     }
 
     private var externalFooter: some View {
         let chosen = externalApps.filter { selectedExternal.contains($0.id) }
         let returnable = appState.isMigrationActive ? [] : returnableSelection
         let busy = appState.isMigrationActive || appState.externalDrive == nil
-        return HStack(spacing: 8) {
-            selectionCaption(chosen)
+        if chosen.isEmpty { return AnyView(EmptyView()) }
+        return AnyView(HStack(spacing: 8) {
+            SelectionCaption(count: chosen.count, size: Self.totalSize(chosen))
             Spacer(minLength: 0)
             // 多块外置盘在线时才有意义：整批搬到另一块盘（目标盘取各应用可去盘的交集）
             if appState.volumeStore.onlineVolumes.count >= 2 {
@@ -415,6 +402,7 @@ struct AppListView: View {
         .padding(.leading, 12)
         .padding(.trailing, 24)
         .padding(.vertical, 10)
+    )
     }
 
     // MARK: - 拖拽迁移
@@ -472,29 +460,76 @@ struct AppListView: View {
 
     // MARK: - 大小图表
 
-    /// 大小横条图：按大小降序，横条长度正比于大小，一眼定位巨无霸
-    private func sizeChartView(apps: [AppItem]) -> some View {
-        let sorted = apps.sorted { $0.size > $1.size }
-        let maxSize = max(sorted.first?.size ?? 1, 1)
-        // 只显示前 30，避免超长列表卡顿
-        let top = Array(sorted.prefix(30))
-        return ScrollView {
+    /// 大小横条图：按大小降序，横条长度正比于大小，一眼定位巨无霸。
+    /// 按本机/外置盘分组，避免一个应用出现在两个分组、和列表双栏口径不一致。
+    private func sizeChartView(local: [AppItem], external: [AppItem]) -> some View {
+        ScrollView {
             VStack(spacing: 0) {
-                ForEach(Array(top.enumerated()), id: \.element.id) { index, app in
-                    chartRow(app, maxSize: maxSize)
-                    if index < top.count - 1 { HairlineDivider(leading: 14) }
+                chartPaneSection(title: l10n("本机应用"), subtitle: "/Applications",
+                                apps: local, icon: "desktopcomputer", tint: MockTheme.accent)
+                if !external.isEmpty {
+                    HairlineDivider(leading: 0)
+                    chartPaneSection(title: l10n("外置盘应用"), subtitle: l10n("外置盘"),
+                                    apps: external, icon: "externaldrive.fill", tint: .teal)
                 }
-                if sorted.count > 30 {
-                    Text(l10n("仅显示最大的 30 个，共 %lld 个", sorted.count))
-                        .font(.system(size: 11))
+                if local.isEmpty && external.isEmpty {
+                    Text(l10n("暂无应用可比较"))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 24)
                 }
             }
             .surfaceCard(padding: 0)
             .padding(.horizontal, 10)
             .padding(.bottom, 10)
+        }
+    }
+
+    private func chartPaneSection(title: String, subtitle: String, apps: [AppItem],
+                                 icon: String, tint: Color) -> some View {
+        let sorted = apps.sorted { $0.size > $1.size }
+        let maxSize = max(sorted.first?.size ?? 1, 1)
+        let top = Array(sorted.prefix(30))
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12))
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(verbatim: subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text(l10n("%lld 个 · %@", apps.count, Self.totalSize(apps)))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color.primary.opacity(0.025))
+
+            if top.isEmpty {
+                Text(l10n("暂无应用"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 18)
+            } else {
+                ForEach(Array(top.enumerated()), id: \.element.id) { index, app in
+                    chartRow(app, maxSize: maxSize)
+                    if index < top.count - 1 { HairlineDivider(leading: 14) }
+                }
+            }
+            if apps.count > 30 {
+                Text(l10n("仅显示最大的 30 个，共 %lld 个", apps.count))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 12)
+            }
         }
     }
 

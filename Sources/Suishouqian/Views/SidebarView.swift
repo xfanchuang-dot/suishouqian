@@ -19,6 +19,8 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            sidebarHeader
+
             VStack(spacing: 4) {
                 SidebarTabButton(title: l10n("概览"), systemImage: "chart.pie",
                                  isSelected: appState.activePanel == .overview) {
@@ -61,21 +63,26 @@ struct SidebarView: View {
 
             Divider()
 
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 Button {
                     appState.activePanel = .settings
                 } label: {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 14))
-                        .foregroundStyle(appState.activePanel == .settings ? Color.primary : Color.secondary)
-                        .frame(width: 32, height: 30)
-                        .background(
-                            appState.activePanel == .settings
-                                ? Color.primary.opacity(0.08)
-                                : .clear,
-                            in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        )
-                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 13))
+                        Text(l10n("设置"))
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(appState.activePanel == .settings ? Color.primary : Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .frame(height: 30)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(appState.activePanel == .settings
+                                  ? Color.primary.opacity(0.08) : .clear)
+                    )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -84,14 +91,18 @@ struct SidebarView: View {
                 .accessibilityLabel(Text(l10n("设置")))
                 .accessibilityAddTraits(appState.activePanel == .settings ? .isSelected : [])
 
-                Spacer(minLength: 0)
-
                 Button { cycleAppearance() } label: {
-                    Image(systemName: appearanceIcon)
-                        .font(.system(size: 14))
-                        .foregroundStyle(.primary)
-                        .frame(width: 32, height: 30)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 6) {
+                        Image(systemName: appearanceIcon)
+                            .font(.system(size: 13))
+                        Text(l10n("外观"))
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .frame(height: 30)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -99,6 +110,7 @@ struct SidebarView: View {
                 .accessibilityLabel(Text(l10n("外观")))
                 .accessibilityValue(Text(appearanceTitle))
             }
+            .padding(.horizontal, 4)
         }
         .padding(.leading, 10)
         .padding(.trailing, 6)
@@ -111,9 +123,45 @@ struct SidebarView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(.container, edges: .top)
         .navigationSplitViewColumnWidth(min: 185, ideal: 215, max: 280)
+        .background(
+            Color(nsColor: NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    ? NSColor(srgbRed: 30 / 255, green: 32 / 255, blue: 36 / 255, alpha: 1)
+                    : .white
+            })
+        )
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(Surface.hairline).frame(width: 1)
+        }
     }
 
     // MARK: - 外观
+
+    /// 品牌行：图标 + 名称 + 一句话定位，替代旧版直接从导航开始。
+    private var sidebarHeader: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(MockTheme.accent.opacity(0.12))
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(MockTheme.accent)
+            }
+            .frame(width: 26, height: 26)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: "随手迁")
+                    .font(.system(size: 15, weight: .semibold))
+                Text(l10n("迁移与整理"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
 
     private var appearanceIcon: String {
         switch appearance {
@@ -143,7 +191,12 @@ struct SidebarView: View {
     // MARK: - 用量条（本机磁盘 + 目标存储）
 
     private var capacitySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(l10n("存储"))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+            VStack(alignment: .leading, spacing: 12) {
             if let builtin = appState.builtinDrive {
                 CapacityMeter(title: l10n("本机磁盘"), ratio: builtin.usageRatio,
                               available: builtin.freeSize, fill: MockTheme.builtinBar)
@@ -152,8 +205,8 @@ struct SidebarView: View {
                 CapacityMeter(title: l10n("目标存储"), ratio: external.usageRatio,
                               available: external.freeSize, fill: MockTheme.externalBar)
             }
+            }
         }
-        .padding(.horizontal, 6)
     }
 }
 
@@ -175,6 +228,11 @@ struct TargetStorageSection: View {
                 Text(l10n("目标存储"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                Circle()
+                    .fill(appState.externalDrive == nil ? Color.orange : Color.green)
+                    .frame(width: 6, height: 6)
+                    .accessibilityLabel(Text(appState.externalDrive == nil
+                                             ? l10n("目标盘未连接") : l10n("目标盘已连接")))
                 Spacer(minLength: 4)
                 Button { showInFinder() } label: {
                     Image(systemName: "folder")
