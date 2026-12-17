@@ -6,14 +6,14 @@ import AppKit
 // 结构约定：
 //   画布（canvas，浅灰）上浮「内容面板」（content，纯色 + r12 连续圆角 + 发丝描边）；
 //   面板内的行靠 1pt 分隔线分界，不再叠阴影——整体是「平的、薄的、线框的」。
-// 强调色仍是品牌紫（MockTheme.accent），只借用对方的版式与控件语言。
+// 强调色是 UU 远程官网的蓝（MockTheme.accent），只借用对方的版式与控件语言。
 
 enum Surface {
     /// 页面画布：内容面板之外的底色
     static let canvas = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor(srgbRed: 26 / 255, green: 27 / 255, blue: 29 / 255, alpha: 1)
-            : NSColor(srgbRed: 246 / 255, green: 246 / 255, blue: 248 / 255, alpha: 1)
+            : NSColor(srgbRed: 248 / 255, green: 248 / 255, blue: 248 / 255, alpha: 1)
     })
 
     /// 内容面板面（浅色纯白 / 深色深灰）

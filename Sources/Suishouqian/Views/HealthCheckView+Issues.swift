@@ -99,7 +99,7 @@ extension HealthCheckView {
             ForEach(model.residues) { item in
                 HStack {
                     Image(systemName: "internaldrive")
-                        .foregroundColor(.purple)
+                        .foregroundColor(MockTheme.accent)
                         .font(.system(size: 11))
                     Text(item.name)
                         .font(.system(size: 12))

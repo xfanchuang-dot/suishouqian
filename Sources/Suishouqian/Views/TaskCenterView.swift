@@ -191,7 +191,7 @@ enum JournalPresentation {
         case .moveBack: return .teal
         case .uninstall: return .red
         case .remigrate: return .orange
-        case .relocate: return .purple
+        case .relocate: return .cyan
         case .undo: return .gray
         case .backupRestore: return .indigo
         }

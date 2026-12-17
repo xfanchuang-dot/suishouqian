@@ -1,20 +1,31 @@
+import AppKit
 import SwiftUI
 
 // MARK: - 效果图设计系统（五页统一皮肤）
 //
 // 来源：数据/迁移/概览/设置/应用 五张效果图。视觉语言：
 //   灰窗底 + 内容区一张大白圆角卡（r=18，柔和投影）；
-//   卡片白底 r=16 + 发丝描边 + 柔影；主紫 #7060EC（与侧栏选中同源）；
-//   主按钮实色 accent 胶囊（Task 5 冷静控制台规范，蓝→紫渐变已退役）；
-//   健康横幅浅绿渐变；用量条蓝→紫（内置）/绿（外置）。
+//   卡片白底 r=16 + 发丝描边 + 柔影；主蓝 #007AFF（UU 远程官网的蓝，与侧栏选中同源）；
+//   主按钮实色 accent 胶囊（Task 5 冷静控制台规范，渐变已退役）；
+//   健康横幅浅绿渐变；用量条蓝→青（内置）/绿（外置）。
 
 enum MockTheme {
-    /// 主紫（与侧栏选中色一致）
-    static let accent = Color(red: 0.44, green: 0.36, blue: 0.93)
-    /// 用量条：内置盘 蓝→紫（数据可视化渐变，保留；主按钮已统一实色 accent）
+    /// 动态颜色：浅模式 / 深模式分别取（UU 远程官网的蓝 #007AFF / 深模式 #0A84FF）
+    private static func dyn(_ light: NSColor, _ dark: NSColor) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        })
+    }
+
+    /// 主蓝（与侧栏选中色一致）
+    static let accent = dyn(NSColor(srgbRed: 0.0, green: 0.478, blue: 1.0, alpha: 1),
+                            NSColor(srgbRed: 0.04, green: 0.52, blue: 1.0, alpha: 1))
+    /// 用量条：内置盘 蓝→青（UU 远程官网的蓝/青；主按钮已统一实色 accent）
     static let builtinBar = LinearGradient(
-        colors: [Color(red: 0.23, green: 0.51, blue: 0.96),
-                 Color(red: 0.55, green: 0.36, blue: 0.93)],
+        colors: [dyn(NSColor(srgbRed: 0.0, green: 0.478, blue: 1.0, alpha: 1),
+                    NSColor(srgbRed: 0.04, green: 0.52, blue: 1.0, alpha: 1)),
+                 dyn(NSColor(srgbRed: 0.0, green: 0.78, blue: 0.745, alpha: 1),
+                    NSColor(srgbRed: 0.39, green: 0.82, blue: 1.0, alpha: 1))],
         startPoint: .leading, endPoint: .trailing)
     /// 用量条：外置盘 绿
     static let externalBar = LinearGradient(

@@ -387,7 +387,7 @@ struct OverviewPanel: View {
         if !residues.isEmpty {
             let bytes = residues.reduce(Int64(0)) { $0 + $1.sizeBytes }
             out.append(ActionItem(
-                icon: "trash.slash", color: .purple,
+                icon: "trash.slash", color: MockTheme.accent,
                 title: l10n("%lld 项已卸载应用残留", residues.count),
                 detail: l10n("占着内置盘 %@，清理走废纸篓", ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)),
                 targetPanel: .health, targetLabel: l10n("去清理")))

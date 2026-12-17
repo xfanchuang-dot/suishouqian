@@ -8,7 +8,7 @@ import SwiftUI
 
 enum Theme {
     // 品牌色与渐变统一由 MockTheme 提供（baseline-ui 审计：旧蓝青渐变已退役，
-    // 全应用唯一强调色 = MockTheme.accent 紫）
+    // 全应用唯一强调色 = MockTheme.accent 蓝（UU 远程官网））
 
     /// 统一圆角（已与 MockTheme.Corner 合并到效果图皮肤一套体系）：
     /// 卡片 16、图标容器 10、小徽章 7

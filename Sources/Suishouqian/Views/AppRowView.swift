@@ -70,7 +70,7 @@ struct AppRowView: View {
                 StatusChip("App Store", systemImage: "apple.logo", color: .blue)
             }
             if appState.isRunning(app) {
-                StatusChip(l10n("运行中"), systemImage: "play.fill", color: .purple)
+                StatusChip(l10n("运行中"), systemImage: "play.fill", color: MockTheme.accent)
             }
             resumeUpdateChip
         }
